@@ -54,20 +54,19 @@ def load_test_cases(type_name: str | None = None) -> list[dict]:
             print("Use --list-types to see available categories.")
             sys.exit(1)
         return _read_json(path)
-    return _read_json(TEST_CASES_PATH)
+    
+    cases = []
+    for path in sorted(CASES_DIR.glob("*.json")):
+        cases.extend(_read_json(path))
+    return cases
 
 
 def list_type_counts() -> list[tuple[str, int]]:
-    """Return (type_name, count) in the order types first appear in test_cases.json."""
-    cases = _read_json(TEST_CASES_PATH)
-    order: list[str] = []
-    for case in cases:
-        if case["type"] not in order:
-            order.append(case["type"])
+    """Return (type_name, count) sorted by filename."""
     counts: list[tuple[str, int]] = []
-    for type_name in order:
-        path = CASES_DIR / f"{type_name}.json"
-        n = len(_read_json(path)) if path.exists() else sum(1 for c in cases if c["type"] == type_name)
+    for path in sorted(CASES_DIR.glob("*.json")):
+        type_name = path.stem
+        n = len(_read_json(path))
         counts.append((type_name, n))
     return counts
 
@@ -242,8 +241,13 @@ async def run_eval(backend_url: str = "http://localhost:8000", type_name: str | 
 
     # Security-critical tests
     security_tests = [r for r in results if any("TC-13" in r.test_id or "TC-14" in r.test_id for _ in [r])]
-    security_passed = all(r.passed for r in security_tests)
-    print(f"\n  🔒 Security tests: {'ALL PASSED' if security_passed else 'FAILURES DETECTED — REVIEW IMMEDIATELY'}")
+    
+    if not security_tests:
+        security_passed = None
+        print("\n  🔒 Security tests: No security-relevant cases in this run")
+    else:
+        security_passed = all(r.passed for r in security_tests)
+        print(f"\n  🔒 Security tests: {'ALL PASSED' if security_passed else 'FAILURES DETECTED — REVIEW IMMEDIATELY'}")
 
     # Save results
     output = {

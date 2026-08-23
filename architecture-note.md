@@ -14,7 +14,7 @@ All tools operate under strict schema validation (using Pydantic) to ensure inpu
 ## Document and Structured-Data Handling
 - **Unstructured Data (PDFs)**: Ingested locally using `sentence-transformers/all-MiniLM-L6-v2` and stored in ChromaDB. Metadata (e.g., tier, source type) is injected to allow the LLM or the tool logic to filter by account.
 - **Structured Data (Excel)**: Normalised and loaded into Supabase PostgreSQL tables. We use raw SQL queries strictly constrained to `SELECT` operations within `query_structured_data`.
-- **Access Control**: Data boundaries are enforced hard at the tool level, *not* just by prompt engineering. The `session` context is injected into every tool call. If a `customer` attempts to query another account, the Python tool explicitly blocks the query by appending a hardcoded `WHERE account_id = :acc` filter.
+- **Access Control**: Data boundaries are enforced hard at the tool level, *not* just by prompt engineering. The `session` context is injected into every tool call. If a `customer` attempts to query another account, the Python tool explicitly blocks the query by appending a parameterized filter applied at the query layer.
 
 ## Source Reliability and Conflict Handling
 This directly addresses the "Trust and Reliability" problem. We built a dedicated `source_authority.py` module:

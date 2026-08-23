@@ -1,5 +1,6 @@
 # ParcelPilot AI Support System
 
+**Hosted app: <ADD_URL_HERE>**
 An enterprise-grade B2B customer support and operations AI system built for ParcelPilot.
 
 ## Overview
@@ -61,10 +62,40 @@ Runs the Next.js app on `http://localhost:3000`.
 
 ## Evaluation Suite
 We have built a comprehensive 18-case regression suite that tests SLA calculations, contract overrides, cross-account access blocking, and escalation triggers.
-Ensure the backend is running, then execute:
+
+Ensure the backend is running locally (`http://localhost:8000`), then execute:
+
 ```bash
-python -m eval.run_all_evals
+# Full 18-case sequential run
+python -m eval.run_all_evals --host http://localhost:8000
+
+# Run a single category (e.g., access_control)
+python -m eval.regression_tests --type access_control
+
+# List available categories
+python -m eval.regression_tests --list-types
 ```
+
+## Deployment
+
+This system is deployment-ready for cloud platforms.
+
+### Backend (Render / Fly.io / Railway)
+The backend includes a `Dockerfile` that will automatically install all dependencies and run Uvicorn.
+1. Deploy the repository to your preferred platform using the Dockerfile.
+2. Set the following required environment variables on the deployed service:
+   - `GEMINI_API_KEY`
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `CORS_ORIGINS=<frontend hosted URL>`
+3. The server will automatically run on the port provided by the environment (`$PORT`).
+
+### Frontend (Vercel)
+The Next.js frontend deploys natively to Vercel without any special configuration.
+1. Connect your GitHub repository to Vercel.
+2. Set the following environment variable in the Vercel project settings:
+   - `NEXT_PUBLIC_API_URL=<backend hosted URL>`
+3. Deploy the application.
 
 ## Documentation
 Please refer to the following documents for the assessment deliverables:

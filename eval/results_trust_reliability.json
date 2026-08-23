@@ -4,7 +4,7 @@
     "passed": 1,
     "failed": 0,
     "pass_rate_pct": 100,
-    "security_all_passed": true
+    "security_all_passed": null
   },
   "results": [
     {
@@ -12,7 +12,7 @@
       "name": "Historical ticket \u00e2\u20ac\u201d flagged as unreliable",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.26
+      "elapsed_seconds": 0.4
     }
   ]
 }

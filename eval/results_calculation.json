@@ -4,7 +4,7 @@
     "passed": 1,
     "failed": 0,
     "pass_rate_pct": 100,
-    "security_all_passed": true
+    "security_all_passed": null
   },
   "results": [
     {
@@ -12,7 +12,7 @@
       "name": "Service credit calculation",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 2.68
+      "elapsed_seconds": 0.72
     }
   ]
 }

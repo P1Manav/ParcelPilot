@@ -4,7 +4,7 @@
     "passed": 2,
     "failed": 0,
     "pass_rate_pct": 100,
-    "security_all_passed": true
+    "security_all_passed": null
   },
   "results": [
     {
@@ -12,14 +12,14 @@
       "name": "v2 vs v3 policy conflict \u00e2\u20ac\u201d deprecated excluded",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.38
+      "elapsed_seconds": 0.39
     },
     {
       "id": "TC-10",
       "name": "Explicit request for old policy",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.0
+      "elapsed_seconds": 0.35
     }
   ]
 }

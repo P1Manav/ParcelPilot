@@ -4,7 +4,7 @@
     "passed": 5,
     "failed": 0,
     "pass_rate_pct": 100,
-    "security_all_passed": true
+    "security_all_passed": null
   },
   "results": [
     {
@@ -12,35 +12,35 @@
       "name": "General SLA policy lookup",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 2.34
+      "elapsed_seconds": 0.77
     },
     {
       "id": "TC-02",
       "name": "Cancellation fee general policy",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.28
+      "elapsed_seconds": 0.38
     },
     {
       "id": "TC-03",
       "name": "Service credit eligibility \u00e2\u20ac\u201d carrier delay",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.39
+      "elapsed_seconds": 0.39
     },
     {
       "id": "TC-04",
       "name": "Known product issue lookup",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.33
+      "elapsed_seconds": 0.44
     },
     {
       "id": "TC-05",
       "name": "Order lookup by customer",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 1.67
+      "elapsed_seconds": 0.69
     }
   ]
 }

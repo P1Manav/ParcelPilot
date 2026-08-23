@@ -34,7 +34,7 @@ app = FastAPI(
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS + ["*"],  # Permit all for assessment demo; restrict in prod
+    allow_origins=CORS_ORIGINS,  # Restricted to explicitly allowed origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
