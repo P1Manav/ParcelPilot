@@ -63,7 +63,7 @@ Runs the Next.js app on `http://localhost:3000`.
 We have built a comprehensive 18-case regression suite that tests SLA calculations, contract overrides, cross-account access blocking, and escalation triggers.
 Ensure the backend is running, then execute:
 ```bash
-python -m eval.regression_tests
+python -m eval.run_all_evals
 ```
 
 ## Documentation

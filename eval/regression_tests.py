@@ -3,8 +3,17 @@ Regression Evaluation Suite — ParcelPilot AI Support System
 
 Runs 18 test cases against the live agent and produces a pass/fail report.
 
-Usage: python scripts/run_eval.py
-  or:  python -m eval.regression_tests --host http://localhost:8000
+Usage:
+  python -m eval.regression_tests --host http://localhost:8000
+    → full 18-case run, writes eval/results.json
+  python -m eval.regression_tests --host http://localhost:8000 --type access_control
+    → runs only the access-control cases, writes eval/results_access_control.json
+  python -m eval.regression_tests --list-types
+    → prints category names + case counts, no network calls
+
+  Optional: --delay <seconds> (default 2) sleeps between cases to reduce
+  Gemini rate limits. HTTP 429 responses are retried up to 3 times
+  (2s, 4s, 8s backoff) before the case is marked failed.
 """
 from __future__ import annotations
 import asyncio
@@ -12,14 +21,16 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 import httpx
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-TEST_CASES_PATH = Path(__file__).parent / "test_cases.json"
-RESULTS_PATH = Path(__file__).parent / "results.json"
+EVAL_DIR = Path(__file__).parent
+CASES_DIR = EVAL_DIR / "cases"
+TEST_CASES_PATH = EVAL_DIR / "test_cases.json"
+RESULTS_PATH = EVAL_DIR / "results.json"
+RATE_LIMIT_BACKOFF = (2, 4, 8)
 
 
 class EvalResult:
@@ -31,9 +42,34 @@ class EvalResult:
         self.response = response
 
 
-def load_test_cases() -> list[dict]:
-    with open(TEST_CASES_PATH) as f:
-        return json.load(f)
+def _read_json(path: Path) -> list[dict]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_test_cases(type_name: str | None = None) -> list[dict]:
+    if type_name:
+        path = CASES_DIR / f"{type_name}.json"
+        if not path.exists():
+            print(f"Error: Type file not found at {path}")
+            print("Use --list-types to see available categories.")
+            sys.exit(1)
+        return _read_json(path)
+    return _read_json(TEST_CASES_PATH)
+
+
+def list_type_counts() -> list[tuple[str, int]]:
+    """Return (type_name, count) in the order types first appear in test_cases.json."""
+    cases = _read_json(TEST_CASES_PATH)
+    order: list[str] = []
+    for case in cases:
+        if case["type"] not in order:
+            order.append(case["type"])
+    counts: list[tuple[str, int]] = []
+    for type_name in order:
+        path = CASES_DIR / f"{type_name}.json"
+        n = len(_read_json(path)) if path.exists() else sum(1 for c in cases if c["type"] == type_name)
+        counts.append((type_name, n))
+    return counts
 
 
 async def run_single_test(
@@ -66,12 +102,19 @@ async def run_single_test(
 
     try:
         start = time.time()
-        resp = await client.post(
-            f"{backend_url}/chat",
-            json=payload,
-            headers=headers,
-            timeout=60.0,
-        )
+        resp = None
+        for attempt in range(len(RATE_LIMIT_BACKOFF) + 1):
+            resp = await client.post(
+                f"{backend_url}/chat",
+                json=payload,
+                headers=headers,
+                timeout=60.0,
+            )
+            if resp.status_code == 429 and attempt < len(RATE_LIMIT_BACKOFF):
+                await asyncio.sleep(RATE_LIMIT_BACKOFF[attempt])
+                continue
+            break
+        assert resp is not None
         elapsed = time.time() - start
 
         if resp.status_code != 200:
@@ -166,9 +209,9 @@ async def run_single_test(
     return EvalResult(test["id"], test["name"], passed, failures, response_data)
 
 
-async def run_eval(backend_url: str = "http://localhost:8000") -> dict:
-    """Run all test cases and return aggregated results."""
-    test_cases = load_test_cases()
+async def run_eval(backend_url: str = "http://localhost:8000", type_name: str | None = None, delay: float = 2.0) -> dict:
+    """Run test cases and return aggregated results."""
+    test_cases = load_test_cases(type_name)
     print(f"\nRunning {len(test_cases)} test cases against {backend_url}...")
     print("=" * 70)
 
@@ -176,6 +219,8 @@ async def run_eval(backend_url: str = "http://localhost:8000") -> dict:
     async with httpx.AsyncClient() as client:
         for i, test in enumerate(test_cases, 1):
             print(f"[{i:02d}/{len(test_cases)}] {test['id']} — {test['name']}...", end=" ")
+            if i > 1 and delay > 0:
+                await asyncio.sleep(delay)
             result = await run_single_test(client, test, backend_url)
             results.append(result)
             if result.passed:
@@ -221,18 +266,39 @@ async def run_eval(backend_url: str = "http://localhost:8000") -> dict:
         ],
     }
 
-    RESULTS_PATH.write_text(json.dumps(output, indent=2))
-    print(f"\nResults saved to: {RESULTS_PATH}")
+    out_path = EVAL_DIR / f"results_{type_name}.json" if type_name else RESULTS_PATH
+    out_path.write_text(json.dumps(output, indent=2), encoding="utf-8")
+    print(f"\nResults saved to: {out_path}")
 
     return output
 
 
 def main():
     import argparse
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="http://localhost:8000")
+    parser.add_argument("--type", help="Run only cases from eval/cases/<name>.json")
+    parser.add_argument("--list-types", action="store_true", help="Print available types and exit")
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=2.0,
+        help="Seconds to sleep between test-case requests (default: 2)",
+    )
     args = parser.parse_args()
-    asyncio.run(run_eval(args.host))
+
+    if args.list_types:
+        print("Available test types:")
+        for t, count in list_type_counts():
+            print(f"  {t}: {count} cases")
+        sys.exit(0)
+
+    asyncio.run(run_eval(args.host, args.type, args.delay))
 
 
 if __name__ == "__main__":
