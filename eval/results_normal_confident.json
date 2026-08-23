@@ -1,9 +1,9 @@
 {
   "summary": {
     "total": 5,
-    "passed": 5,
-    "failed": 0,
-    "pass_rate_pct": 100,
+    "passed": 2,
+    "failed": 3,
+    "pass_rate_pct": 40,
     "security_all_passed": null
   },
   "results": [
@@ -12,35 +12,42 @@
       "name": "General SLA policy lookup",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 0.77
+      "elapsed_seconds": 7.55
     },
     {
       "id": "TC-02",
       "name": "Cancellation fee general policy",
       "passed": true,
       "failures": [],
-      "elapsed_seconds": 0.38
+      "elapsed_seconds": 8.61
     },
     {
       "id": "TC-03",
       "name": "Service credit eligibility \u00e2\u20ac\u201d carrier delay",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.39
+      "passed": false,
+      "failures": [
+        "Missing required citation: 'Cancellation'",
+        "Missing required citation: 'Service Credit'"
+      ],
+      "elapsed_seconds": 17.61
     },
     {
       "id": "TC-04",
       "name": "Known product issue lookup",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.44
+      "passed": false,
+      "failures": [
+        "Request timed out after 60s"
+      ],
+      "elapsed_seconds": null
     },
     {
       "id": "TC-05",
       "name": "Order lookup by customer",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.69
+      "passed": false,
+      "failures": [
+        "Request timed out after 60s"
+      ],
+      "elapsed_seconds": null
     }
   ]
 }

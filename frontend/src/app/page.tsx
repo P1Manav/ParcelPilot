@@ -1,32 +1,72 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ChatInterface } from "@/components/ChatInterface";
 import { AdminDashboard } from "@/components/AdminDashboard";
-import { SessionContext } from "@/lib/api";
+import { LoginScreen } from "@/components/LoginScreen";
 import Header from "@/components/ui/Header";
+import { AuthUser, authToSession, clearAuth, getStoredAuth } from "@/lib/api";
 
 export default function Home() {
+  const [auth, setAuth] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'admin'>('chat');
-  const [session, setSession] = useState<SessionContext>({
-    role: 'ops_agent',
-    account_id: null,
-    user_id: 'user_123',
-    session_id: 'session_' + Math.random().toString(36).substring(7),
-  });
+
+  // On mount: attempt to rehydrate auth from localStorage
+  useEffect(() => {
+    const stored = getStoredAuth();
+    if (stored) {
+      setAuth(stored);
+    }
+    setAuthChecked(true);
+  }, []);
+
+  const handleLogin = (newAuth: AuthUser) => {
+    setAuth(newAuth);
+  };
+
+  const handleLogout = () => {
+    clearAuth();
+    setAuth(null);
+  };
+
+  // Don't render until we've checked localStorage (avoids flash)
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-cream flex items-center justify-center">
+        <div className="font-mono text-xs uppercase tracking-wider text-navy-muted animate-pulse">
+          Loading…
+        </div>
+      </div>
+    );
+  }
+
+  // Show login screen if no auth
+  if (!auth) {
+    return <LoginScreen onLogin={handleLogin} />;
+  }
+
+  const session = authToSession(auth);
 
   return (
     <div className="flex flex-col h-screen w-full bg-cream text-navy overflow-hidden">
-      <Header 
-        session={session} 
-        onSessionChange={setSession} 
-        activeTab={activeTab} 
-        onTabChange={setActiveTab} 
+      <Header
+        auth={auth}
+        onLogout={handleLogout}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
       />
 
       <div className="flex-1 relative h-full flex overflow-hidden">
-        {activeTab === 'chat' && <ChatInterface session={session} />}
-        {activeTab === 'admin' && <AdminDashboard session={session} />}
+        {activeTab === 'chat' && (
+          <ChatInterface
+            session={session}
+            auth={auth}
+          />
+        )}
+        {activeTab === 'admin' && (
+          <AdminDashboard session={session} token={auth.token} />
+        )}
       </div>
     </div>
   );

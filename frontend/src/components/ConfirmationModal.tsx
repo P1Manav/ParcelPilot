@@ -7,16 +7,17 @@ import { useState } from "react";
 interface Props {
   action: PendingAction;
   sessionId: string;
+  token: string;
   onComplete: (success: boolean, message: string) => void;
 }
 
-export function ConfirmationModal({ action, sessionId, onComplete }: Props) {
+export function ConfirmationModal({ action, sessionId, token, onComplete }: Props) {
   const [loading, setLoading] = useState(false);
 
   const handleConfirm = async (confirm: boolean) => {
     setLoading(true);
     try {
-      const res = await api.confirmAction(sessionId, action.payload_hash, confirm);
+      const res = await api.confirmAction(sessionId, action.payload_hash, confirm, token);
       onComplete(res.success, res.message);
     } catch (e: any) {
       onComplete(false, e.response?.data?.detail || e.message);

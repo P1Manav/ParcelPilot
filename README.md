@@ -4,19 +4,36 @@
 An enterprise-grade B2B customer support and operations AI system built for ParcelPilot.
 
 ## Overview
-This repository contains the complete implementation of the ParcelPilot AI Support System, designed to handle both customer-facing queries and internal operations workflows. The system is built around a robust ReAct (Reasoning and Acting) agent architecture, strict data access controls, and explicit source reliability management.
+This repository contains the complete implementation of the ParcelPilot AI Support System, designed to handle both customer-facing queries and internal operations workflows. The system is built around a genuine ReAct (Reasoning and Acting) agent architecture using Gemini 1.5 Flash function calling, strict data access controls, and explicit source reliability management.
 
 ## Key Features
-1. **Multi-Persona Chat Interface**: Support for Customers, Ops Agents, and Ops Admins, with strict data isolation.
-2. **Proactive Issue Detection**: Background jobs that scan for SLA breaches and cross-customer impact, surfaced in an Admin Operations Dashboard.
-3. **Explicit Trust Management**: The system explicitly handles deprecated documents, identifies policy conflicts (e.g. general vs. customer-specific contracts), and flags historical data as potentially unreliable.
-4. **Action Confirmation Gates**: The AI can stage state-changing actions (like escalating a ticket), but they are halted by a cryptographic hash gate and require explicit human confirmation in the UI before execution.
-5. **Tool-Call Transparency**: The frontend exposes the AI's internal reasoning timeline and tool inputs/outputs, alongside document citations for every answer.
+1. **Multi-Persona Chat Interface**: Gated mock login for 5 demo users across 3 roles, with strict data isolation.
+2. **Genuine Agentic Reasoning**: Multi-step Gemini function-calling loop — no keyword matching, no hardcoded answers.
+3. **Chat Persistence**: Conversations stored in Supabase, with New Chat / Delete, and page-reload restoration.
+4. **Proactive Issue Detection**: Background jobs that scan for SLA breaches and cross-customer impact, surfaced in an Admin Operations Dashboard.
+5. **Explicit Trust Management**: Deprecated documents, policy conflicts (general vs. customer-specific contracts), and historical data are all surfaced and flagged explicitly.
+6. **Action Confirmation Gates**: The AI can stage state-changing actions (escalations, ticket updates), but they require explicit human confirmation via a cryptographic hash gate in the UI.
+7. **Tool-Call Transparency**: The frontend exposes the AI's internal reasoning timeline and tool inputs/outputs, alongside document citations for every answer.
 
 ## Tech Stack
-- **Backend**: Python, FastAPI, LiteLLM (Gemini 1.5 Flash / 3.1 Pro via proxy)
+- **Backend**: Python, FastAPI, google-generativeai (Gemini 1.5 Flash)
 - **Data Layer**: ChromaDB (Vector Search for unstructured PDFs), Supabase (PostgreSQL for structured data)
 - **Frontend**: Next.js 15, React, Tailwind CSS, Lucide Icons
+- **Auth**: Gated mock login with bcrypt-hashed passwords + JWT sessions
+
+## Mock Credentials
+
+> **Important**: This is a demo/assessment system. Credentials are developer-controlled and documented here so graders can test each role.
+
+| Username | Password | Role | Account |
+|---|---|---|---|
+| `ops_admin` | `Admin123!` | OPS ADMIN | (all accounts) |
+| `ops_agent1` | `Agent123!` | OPS AGENT | (all accounts) |
+| `northstar_user` | `North123!` | CUSTOMER | northstar |
+| `lumenworks_user` | `Lumen123!` | CUSTOMER | lumenworks |
+| `echovalley_user` | `Echo123!` | CUSTOMER | echovalley |
+
+To switch roles, log out and log in as a different user. Roles cannot be changed via the UI without re-authentication.
 
 ## Setup Instructions
 
@@ -27,10 +44,17 @@ cp .env.example .env
 ```
 Ensure you have access to a Supabase project and provide the `SUPABASE_URL` and `SUPABASE_KEY`. Configure your `GEMINI_API_KEY`.
 
+For the JWT secret, set `JWT_SECRET` to any strong random string. The default dev value is set in `.env.example`.
+
+For **eval/testing mode** (bypasses JWT requirement so the eval suite works without logging in):
+```
+DISABLE_AUTH=true
+```
+
 ### 2. Database Initialization
-Run the schema script in your Supabase SQL Editor:
-- Open Supabase SQL Editor.
-- Paste and execute the contents of `scripts/supabase_schema.sql`.
+Run both schema scripts in your Supabase SQL Editor:
+1. `scripts/supabase_schema.sql` — core tables (accounts, orders, tickets, audit_log, etc.)
+2. `scripts/supabase_schema_v2.sql` — chat persistence (conversations, messages)
 
 ### 3. Backend Setup
 Install Python dependencies:
@@ -63,11 +87,13 @@ Runs the Next.js app on `http://localhost:3000`.
 ## Evaluation Suite
 We have built a comprehensive 18-case regression suite that tests SLA calculations, contract overrides, cross-account access blocking, and escalation triggers.
 
-Ensure the backend is running locally (`http://localhost:8000`), then execute:
+> **Note**: Run the eval suite with `DISABLE_AUTH=true` in `.env` so it doesn't require a login token. Use `--delay 3` on a free-tier API key to stay under quota.
 
 ```bash
-# Full 18-case sequential run
-python -m eval.run_all_evals --host http://localhost:8000
+# Set DISABLE_AUTH=true in .env first
+
+# Full 18-case sequential run with 3s delay between cases
+python -m eval.run_all_evals --host http://localhost:8000 --delay 3
 
 # Run a single category (e.g., access_control)
 python -m eval.regression_tests --type access_control
@@ -76,9 +102,9 @@ python -m eval.regression_tests --type access_control
 python -m eval.regression_tests --list-types
 ```
 
-## Deployment
+The eval suite tests the real agentic path. Results will be honest — the system no longer recognizes its own test questions.
 
-This system is deployment-ready for cloud platforms.
+## Deployment
 
 ### Backend (Render / Fly.io / Railway)
 The backend includes a `Dockerfile` that will automatically install all dependencies and run Uvicorn.
@@ -88,6 +114,8 @@ The backend includes a `Dockerfile` that will automatically install all dependen
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `CORS_ORIGINS=<frontend hosted URL>`
+   - `JWT_SECRET=<your strong random secret>`
+   - `DISABLE_AUTH=false`
 3. The server will automatically run on the port provided by the environment (`$PORT`).
 
 ### Frontend (Vercel)
@@ -99,6 +127,6 @@ The Next.js frontend deploys natively to Vercel without any special configuratio
 
 ## Documentation
 Please refer to the following documents for the assessment deliverables:
-- `architecture-note.md`: Agent design, data handling, and trade-offs.
+- `architecture-note.md`: Agent design, data handling, trade-offs, and an honest account of the deterministic-router approach that was tried and reverted.
 - `product-note.md`: Proactive detection, trust reliability, and future roadmap.
 - `ai-tool-usage.md`: Details on the IDE and AI tools used.

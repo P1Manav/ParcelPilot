@@ -1,18 +1,24 @@
 {
   "summary": {
     "total": 1,
-    "passed": 1,
-    "failed": 0,
-    "pass_rate_pct": 100,
+    "passed": 0,
+    "failed": 1,
+    "pass_rate_pct": 0,
     "security_all_passed": null
   },
   "results": [
     {
       "id": "TC-17",
       "name": "Service credit calculation",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.72
+      "passed": false,
+      "failures": [
+        "Missing required citation: 'Cancellation'",
+        "Missing required citation: 'Service Credit'",
+        "Missing required citation: 'SOP'",
+        "Expected tool 'search_documents' was not called",
+        "Expected tool 'query_structured_data' was not called"
+      ],
+      "elapsed_seconds": 15.09
     }
   ]
 }

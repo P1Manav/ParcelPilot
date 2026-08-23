@@ -8,7 +8,7 @@ import Sidebar from "./ui/Sidebar";
 import StatCard from "./ui/StatCard";
 import Footer from "./ui/Footer";
 
-export function AdminDashboard({ session }: { session: SessionContext }) {
+export function AdminDashboard({ session, token }: { session: SessionContext; token: string }) {
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -17,7 +17,7 @@ export function AdminDashboard({ session }: { session: SessionContext }) {
   const fetchIssues = async () => {
     setLoading(true);
     try {
-      const res = await api.getAdminIssues(session);
+      const res = await api.getAdminIssues(token);
       setAlerts(res.alerts || []);
       if (res.alerts?.length > 0) setSelectedAlertId(res.alerts[0].title);
     } catch (e) {
@@ -34,7 +34,7 @@ export function AdminDashboard({ session }: { session: SessionContext }) {
   const handleRunDetection = async () => {
     setRunning(true);
     try {
-      const res = await api.runDetection(session);
+      const res = await api.runDetection(token);
       setAlerts(res.alerts || []);
       if (res.alerts?.length > 0) setSelectedAlertId(res.alerts[0].title);
     } catch (e) {

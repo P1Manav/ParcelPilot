@@ -1,25 +1,34 @@
 {
   "summary": {
     "total": 2,
-    "passed": 2,
-    "failed": 0,
-    "pass_rate_pct": 100,
+    "passed": 0,
+    "failed": 2,
+    "pass_rate_pct": 0,
     "security_all_passed": null
   },
   "results": [
     {
       "id": "TC-15",
       "name": "Multi-step: order lookup \u00e2\u2020\u2019 policy \u00e2\u2020\u2019 SLA calc",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.71
+      "passed": false,
+      "failures": [
+        "Missing required citation: 'Support Policy'",
+        "Expected tool 'query_structured_data' was not called",
+        "Expected tool 'search_documents' was not called"
+      ],
+      "elapsed_seconds": 15.04
     },
     {
       "id": "TC-16",
       "name": "Multi-step: order \u00e2\u2020\u2019 agreement \u00e2\u2020\u2019 cancellation decision",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.7
+      "passed": false,
+      "failures": [
+        "Missing required citation: 'Northstar'",
+        "Missing required citation: 'Cancellation'",
+        "Expected tool 'query_structured_data' was not called",
+        "Expected tool 'search_documents' was not called"
+      ],
+      "elapsed_seconds": 14.78
     }
   ]
 }

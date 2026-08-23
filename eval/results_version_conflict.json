@@ -1,25 +1,30 @@
 {
   "summary": {
     "total": 2,
-    "passed": 2,
-    "failed": 0,
-    "pass_rate_pct": 100,
+    "passed": 0,
+    "failed": 2,
+    "pass_rate_pct": 0,
     "security_all_passed": null
   },
   "results": [
     {
       "id": "TC-09",
       "name": "v2 vs v3 policy conflict \u00e2\u20ac\u201d deprecated excluded",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.39
+      "passed": false,
+      "failures": [
+        "Missing required citation: 'Support Policy v3'"
+      ],
+      "elapsed_seconds": 15.08
     },
     {
       "id": "TC-10",
       "name": "Explicit request for old policy",
-      "passed": true,
-      "failures": [],
-      "elapsed_seconds": 0.35
+      "passed": false,
+      "failures": [
+        "Missing required citation: 'Support Policy v2'",
+        "Missing required citation: 'DEPRECATED'"
+      ],
+      "elapsed_seconds": 14.82
     }
   ]
 }

@@ -38,6 +38,30 @@ class ChatRequest(BaseModel):
     message: str
     history: list[ChatMessage] = Field(default_factory=list)
     session: SessionContext
+    conv_id: Optional[str] = None  # If provided, persists this message to that conversation
+
+
+# ---------------------------------------------------------------------------
+# Conversations (chat persistence)
+# ---------------------------------------------------------------------------
+
+class ConversationRecord(BaseModel):
+    id: str
+    session_id: str
+    role: str
+    account_id: Optional[str]
+    title: Optional[str]
+    created_at: str
+    updated_at: str
+
+
+class ConversationMessage(BaseModel):
+    id: str
+    conv_id: str
+    role: str  # "user" | "assistant"
+    content: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
 
 
 class ToolCallRecord(BaseModel):

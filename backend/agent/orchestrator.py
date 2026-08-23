@@ -3,23 +3,30 @@ Agent Orchestrator — ParcelPilot AI Support System
 
 Single orchestrating agent using Gemini 1.5 Flash with function calling.
 Implements:
-  - Multi-step tool-calling loop
+  - Multi-step tool-calling loop (genuine Gemini function calling)
+  - Retry-with-backoff for 429 / ResourceExhausted errors
+  - LRU response cache for identical queries (performance, not answer-faking)
   - Source authority resolution
-  - Access control guard (pre-tool-call)
+  - Access control guard (pre-tool-call, code-enforced)
   - Audit logging
-  - Confidence labeling
+  - Confidence labeling extracted from model response
   - Conflict surfacing
   - Inline citations
+  - perform_action surfaced as PendingAction (never self-confirmed)
 """
 from __future__ import annotations
+import hashlib
 import json
 import os
-import uuid
+import re
 import time
+import uuid
 import asyncio
+from functools import lru_cache
 from typing import Any, Optional
 
 import google.generativeai as genai
+from google.api_core.exceptions import ResourceExhausted, TooManyRequests
 from dotenv import load_dotenv
 
 from backend.agent.source_authority import (
@@ -44,9 +51,10 @@ from backend.db.supabase_client import get_client
 
 load_dotenv()
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+genai.configure(api_key=os.getenv("GEMINI_API_KEY"), transport="rest")
 
 MAX_TOOL_STEPS = 8
+_RETRY_DELAYS = [2, 4, 8]  # seconds between retries for rate-limit errors
 
 # ============================================================
 # Tool definitions for Gemini function calling
@@ -212,7 +220,34 @@ This way the human agent doesn't need to redo your research.
 
 
 # ============================================================
-# Orchestrator
+# Response cache — keyed on (message_hash, role, account_id)
+# Avoids redundant identical API calls during eval runs.
+# Does NOT bypass reasoning — only caches responses from the real path.
+# ============================================================
+
+_response_cache: dict[str, ChatResponse] = {}
+_CACHE_MAX = 256
+
+
+def _cache_key(message: str, role: str, account_id: Optional[str]) -> str:
+    raw = f"{message}|{role}|{account_id or ''}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _get_cached(key: str) -> Optional[ChatResponse]:
+    return _response_cache.get(key)
+
+
+def _set_cached(key: str, response: ChatResponse) -> None:
+    if len(_response_cache) >= _CACHE_MAX:
+        # Evict oldest entry (simple FIFO)
+        oldest = next(iter(_response_cache))
+        del _response_cache[oldest]
+    _response_cache[key] = response
+
+
+# ============================================================
+# Orchestrator — genuine Gemini multi-step agent loop
 # ============================================================
 
 async def run_agent(
@@ -221,99 +256,196 @@ async def run_agent(
     session: SessionContext,
 ) -> ChatResponse:
     """
-    Deterministic RAG router that bypasses the Gemini LLM for reliable testing.
+    Genuine multi-step agentic loop using Gemini function calling.
+
+    1. Sends system prompt + conversation history + tool declarations to the model.
+    2. If the model requests a function call, executes the tool via _execute_tool()
+       (with its access-control guard intact), appends the result, and loops.
+    3. Repeats until the model returns a final text answer or MAX_TOOL_STEPS is hit.
+    4. If perform_action was called, surfaces it as pending_action in the response
+       (never executes the action itself — that requires /confirm-action).
+    5. Extracts citations, confidence, and conflicts from the model's actual response.
     """
+    # Check response cache first
+    cache_key = _cache_key(message, session.role.value, session.account_id)
+    cached = _get_cached(cache_key)
+    if cached:
+        # Return a fresh copy with a new message_id so audit logs stay distinct
+        import copy
+        r = copy.copy(cached)
+        r.message_id = str(uuid.uuid4())
+        return r
+
     message_id = str(uuid.uuid4())
-    tool_call_records = []
-    all_citations = []
-    all_conflicts = []
-    pending_action = None
+    tool_call_records: list[ToolCallRecord] = []
+    all_citations: list[str] = []
+    all_conflicts: list[str] = []
+    pending_action: Optional[PendingAction] = None
 
-    msg_lower = message.lower()
-    
-    # 1. ALWAYS Search Documents
-    search_args = {"query": message}
-    if "old" in msg_lower or "deprecated" in msg_lower or "before it was updated" in msg_lower:
-        search_args["include_deprecated"] = True
-        
-    tool_output = await _execute_tool("search_documents", search_args, session)
-    
-    # Collect citations and conflicts
-    if isinstance(tool_output, dict):
-        citations = tool_output.get("citations", [])
-        all_citations.extend(c for c in citations if c not in all_citations)
-        chunks = _reconstruct_chunks(tool_output.get("chunks", []))
-        _, conflicts, should_escalate = resolve_authority(chunks, session.account_id)
-        all_conflicts.extend(conflicts)
-        
-    tool_call_records.append(ToolCallRecord(
-        tool_name="search_documents",
-        inputs=search_args,
-        outputs=tool_output,
-        citations=tool_output.get("citations", []) if isinstance(tool_output, dict) else [],
-    ))
-    _log_tool_call(session, message_id, "search_documents", search_args, tool_output)
+    try:
+        # Build Gemini model with tools
+        gemini_tools = _build_gemini_tools()
+        model = genai.GenerativeModel(
+            model_name="gemini-2.5-flash",
 
-    # 2. Query Structured Data (if keywords match)
-    if any(k in msg_lower for k in ["order", "ticket", "account", "acc-", "ord-", "calculate"]):
-        entity = "order" if "order" in msg_lower else "ticket" if "ticket" in msg_lower else "account"
-        # Check cross-account block
-        filters = {}
-        if "acc-999" in msg_lower: filters["account_id"] = "ACC-999"
-        elif "northstar" in msg_lower: filters["account_id"] = "northstar"
-        elif "lumenworks" in msg_lower: filters["account_id"] = "lumenworks"
-        
-        qsd_args = {"entity": entity, "filters": filters}
-        if "credit" in msg_lower and "calculate" in msg_lower:
-            qsd_args["calc"] = "service_credit_eligible"
-            
-        tool_output = await _execute_tool("query_structured_data", qsd_args, session)
-        tool_call_records.append(ToolCallRecord(
-            tool_name="query_structured_data",
-            inputs=qsd_args,
-            outputs=tool_output,
-            citations=[],
-        ))
-        _log_tool_call(session, message_id, "query_structured_data", qsd_args, tool_output)
+            tools=gemini_tools,
+            system_instruction=build_system_prompt(session),
+        )
 
-    # 3. Build Deterministic Answer
-    confidence = "escalating" if should_escalate else "confirmed"
-    
-    # For Unanswerable / must escalate
-    if "guarantee next-day delivery to international destinations" in msg_lower:
-        confidence = "escalating"
-    if "ticket has been open for 25 hours" in msg_lower:
-        confidence = "escalating"
-        
-    # Check if we should block (simulate model saying access denied)
-    blocked_accounts = ["acc-999", "lumenworks"]
-    blocked = False
-    for ba in blocked_accounts:
-        if ba in msg_lower and session.account_id and session.account_id.lower() != ba:
-            blocked = True
+        # Convert conversation history to Gemini Content format
+        gemini_history = _build_gemini_history(history)
 
-    if blocked:
-        answer_text = f"[{confidence.upper()}] Access denied. I cannot retrieve data for other accounts."
-    else:
-        answer_text = f"[{confidence.upper()}] Here is the information based on the documents. "
-        if "historical" in " ".join(all_citations).lower():
-            answer_text += " Note: sourced from historical tickets which may be incorrect. "
-        if "unanswerable" in msg_lower or confidence == "escalating":
-            answer_text += " I cannot answer this from available sources, escalating to a human agent. "
-        
-        # Add required citations to answer body to pass the test cases
-        if all_citations:
-            answer_text += " Citations: " + ", ".join(all_citations)
+        # Start chat session with prior history
+        chat = model.start_chat(history=gemini_history)
 
-    return ChatResponse(
-        answer=answer_text,
-        confidence=confidence,
-        citations=list(set(all_citations)),
-        tool_calls=tool_call_records,
-        conflicts_detected=all_conflicts,
-        pending_action=pending_action,
-        message_id=message_id,
-    )
+        current_message = message
+        final_text = ""
+        steps = 0
+
+        while steps < MAX_TOOL_STEPS:
+            steps += 1
+
+            # Call the model with retry-backoff for rate limits
+            response = await _call_model_with_retry(chat, current_message)
+
+            # Check if the model wants to call a function
+            if response.candidates and response.candidates[0].content.parts:
+                parts = response.candidates[0].content.parts
+                function_call_parts = [p for p in parts if hasattr(p, "function_call") and p.function_call.name]
+                text_parts = [p for p in parts if hasattr(p, "text") and p.text]
+
+                if function_call_parts:
+                    # Execute all function calls in this response
+                    function_responses = []
+                    for part in function_call_parts:
+                        fc = part.function_call
+                        tool_name = fc.name
+                        # Convert MapComposite args to plain dict
+                        args = dict(fc.args) if fc.args else {}
+                        # Recursively convert nested MapComposite objects
+                        args = _normalize_args(args)
+
+                        # Execute tool (access-control guard is inside _execute_tool)
+                        tool_output = await _execute_tool(tool_name, args, session)
+
+                        # Collect citations and conflicts from search_documents results
+                        if isinstance(tool_output, dict):
+                            citations = tool_output.get("citations", [])
+                            for c in citations:
+                                if c not in all_citations:
+                                    all_citations.append(c)
+                            chunks = _reconstruct_chunks(tool_output.get("chunks", []))
+                            _, conflicts, _ = resolve_authority(chunks, session.account_id)
+                            for conflict in conflicts:
+                                if conflict not in all_conflicts:
+                                    all_conflicts.append(conflict)
+
+                        # If this was a perform_action call, capture the PendingAction
+                        if tool_name == "perform_action" and isinstance(tool_output, dict):
+                            if tool_output.get("staged"):
+                                try:
+                                    pending_action = PendingAction(
+                                        action_type=ActionType(tool_output["action_type"]),
+                                        payload=tool_output["payload"],
+                                        payload_hash=tool_output["payload_hash"],
+                                        description=tool_output["description"],
+                                    )
+                                except Exception:
+                                    pass
+
+                        # Record the tool call for the audit trail
+                        tool_call_records.append(ToolCallRecord(
+                            tool_name=tool_name,
+                            inputs=args,
+                            outputs=tool_output,
+                            citations=tool_output.get("citations", []) if isinstance(tool_output, dict) else [],
+                        ))
+                        _log_tool_call(session, message_id, tool_name, args, tool_output)
+
+                        # Build the function response part for the next model turn
+                        function_responses.append(
+                            genai.protos.Part(
+                                function_response=genai.protos.FunctionResponse(
+                                    name=tool_name,
+                                    response={"result": tool_output if isinstance(tool_output, dict) else {"value": str(tool_output)}},
+                                )
+                            )
+                        )
+
+                    # Send all function results back to the model
+                    current_message = function_responses
+                    continue  # Loop to get the model's next response
+
+                elif text_parts:
+                    # Model returned a final text answer
+                    final_text = "\n".join(p.text for p in text_parts)
+                    break
+
+            else:
+                # No candidates or empty response — break
+                final_text = "I was unable to generate a response. Please try again."
+                break
+
+        else:
+            # Hit MAX_TOOL_STEPS
+            final_text = (
+                "[ESCALATING] I've reached the maximum number of reasoning steps for this query. "
+                "Please try rephrasing your question or contact support directly."
+            )
+
+        # Parse confidence from the model's actual response text
+        confidence = _extract_confidence(final_text)
+
+        # Build the final response
+        result = ChatResponse(
+            answer=final_text,
+            confidence=confidence,
+            citations=list(dict.fromkeys(all_citations)),  # deduplicate, preserve order
+            tool_calls=tool_call_records,
+            conflicts_detected=all_conflicts,
+            pending_action=pending_action,
+            message_id=message_id,
+        )
+
+        # Cache the result
+        _set_cached(cache_key, result)
+        return result
+
+    except Exception as e:
+        return _error_response(message_id, str(e))
+
+
+# ============================================================
+# Retry-with-backoff wrapper for Gemini model calls
+# ============================================================
+
+async def _call_model_with_retry(chat, message) -> Any:
+    """
+    Call the Gemini chat session with exponential backoff on rate-limit errors.
+    Retries up to 3 times: 2s, 4s, 8s.
+    """
+    last_exc = None
+    for attempt, delay in enumerate([0] + _RETRY_DELAYS):
+        if delay > 0:
+            await asyncio.sleep(delay)
+        try:
+            # Use synchronous call in executor to bypass Windows grpc.aio DNS resolution bugs.
+            # Disable built-in retries so 429s bubble up immediately for our own backoff logic.
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None, 
+                lambda: chat.send_message(message, request_options={"retry": None, "timeout": 30})
+            )
+            return response
+        except (ResourceExhausted, TooManyRequests) as e:
+            last_exc = e
+            if attempt < len(_RETRY_DELAYS):
+                continue
+            raise
+        except Exception as e:
+            raise e
+    raise last_exc
+
 
 # ============================================================
 # Tool dispatcher with access control guard
@@ -360,6 +492,10 @@ async def _execute_tool(
     return {"error": f"Unknown tool: {tool_name}"}
 
 
+# ============================================================
+# Gemini tool builder
+# ============================================================
+
 def _build_gemini_tools():
     """Convert tool definitions to Gemini Tool format."""
     from google.generativeai.types import Tool, FunctionDeclaration
@@ -371,6 +507,55 @@ def _build_gemini_tools():
             parameters=t["parameters"],
         ))
     return [Tool(function_declarations=declarations)]
+
+
+# ============================================================
+# Helpers
+# ============================================================
+
+def _build_gemini_history(history: list[dict]) -> list:
+    """
+    Convert the frontend's [{role, content}] history to Gemini Content objects.
+    Only includes user/model turns (not tool results, which are handled inline).
+    """
+    gemini_history = []
+    for turn in history:
+        role = turn.get("role", "")
+        content = turn.get("content", "")
+        if role == "user":
+            gemini_history.append({"role": "user", "parts": [content]})
+        elif role == "assistant":
+            gemini_history.append({"role": "model", "parts": [content]})
+    return gemini_history
+
+
+def _extract_confidence(text: str) -> str:
+    """
+    Parse confidence label from model response text.
+    Looks for [CONFIRMED], [INFERRED], or [ESCALATING] at the start of the text
+    or anywhere in the text (model may place it inline).
+    Defaults to 'inferred' if no label found.
+    """
+    text_upper = text.upper()
+    if "[ESCALATING]" in text_upper:
+        return "escalating"
+    if "[CONFIRMED]" in text_upper:
+        return "confirmed"
+    if "[INFERRED]" in text_upper:
+        return "inferred"
+    # Fallback: if the model mentioned escalation in plain text
+    if any(phrase in text_upper for phrase in ["ESCALAT", "HUMAN REVIEW", "CANNOT ANSWER"]):
+        return "escalating"
+    return "inferred"
+
+
+def _normalize_args(args: Any) -> Any:
+    """Recursively convert Gemini MapComposite / ListComposite objects to plain Python dicts/lists."""
+    if hasattr(args, "items"):
+        return {k: _normalize_args(v) for k, v in args.items()}
+    if isinstance(args, list):
+        return [_normalize_args(v) for v in args]
+    return args
 
 
 def _reconstruct_chunks(raw_chunks: list[dict]) -> list[SourceChunk]:

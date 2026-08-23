@@ -4,7 +4,8 @@ ParcelPilot AI Support System — FastAPI Backend
 from __future__ import annotations
 import os
 import uuid
-from typing import Any
+import json
+from typing import Any, Optional
 
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from backend.auth.session import get_session, require_ops
 from backend.models.schemas import (
     ChatRequest, ChatResponse, ConfirmActionRequest, ConfirmActionResponse,
     FeedbackRequest, SessionContext, UserRole,
+    ConversationRecord, ConversationMessage,
 )
 from backend.agent.orchestrator import run_agent
 from backend.agent.confirmation_gate import confirm_action, reject_action
@@ -41,6 +43,10 @@ app.add_middleware(
     expose_headers=["*"],
 )
 
+# Mount auth router
+from backend.auth.router import router as auth_router
+app.include_router(auth_router)
+
 
 # ============================================================
 # Health check
@@ -63,6 +69,7 @@ async def chat(
     """
     Main chat endpoint. Accepts a message + history and returns an AI response
     with tool call timeline, citations, and optional pending action.
+    Persists messages to Supabase if conv_id is provided.
     """
     # Override session from request body if provided (for easier frontend testing)
     effective_session = request.session or session
@@ -72,7 +79,180 @@ async def chat(
         history=[h.model_dump() for h in request.history],
         session=effective_session,
     )
+
+    # Persist user message + assistant response if conv_id is provided
+    if request.conv_id:
+        _persist_messages(
+            conv_id=request.conv_id,
+            user_message=request.message,
+            assistant_response=response,
+        )
+        # Update conversation title from first user message and updated_at
+        _update_conversation_meta(request.conv_id, request.message)
+
     return response
+
+
+def _persist_messages(conv_id: str, user_message: str, assistant_response: ChatResponse) -> None:
+    """Persist a user+assistant message pair to Supabase."""
+    try:
+        client = get_client()
+        now_str = "now()"
+
+        # User message
+        client.table("messages").insert({
+            "id": str(uuid.uuid4()),
+            "conv_id": conv_id,
+            "role": "user",
+            "content": user_message,
+            "metadata": {},
+        }).execute()
+
+        # Assistant message with full metadata
+        metadata = {
+            "confidence": assistant_response.confidence,
+            "citations": assistant_response.citations,
+            "conflicts_detected": assistant_response.conflicts_detected,
+            "tool_calls": [tc.model_dump() for tc in assistant_response.tool_calls],
+            "pending_action": assistant_response.pending_action.model_dump() if assistant_response.pending_action else None,
+        }
+        client.table("messages").insert({
+            "id": assistant_response.message_id,
+            "conv_id": conv_id,
+            "role": "assistant",
+            "content": assistant_response.answer,
+            "metadata": metadata,
+        }).execute()
+    except Exception:
+        pass  # Persistence failure should never break the chat response
+
+
+def _update_conversation_meta(conv_id: str, first_message: str) -> None:
+    """Update conversation updated_at; set title from first message if not set."""
+    try:
+        client = get_client()
+        # Get current conversation
+        result = client.table("conversations").select("title").eq("id", conv_id).execute()
+        if result.data:
+            updates: dict[str, Any] = {"updated_at": "now()"}
+            if not result.data[0].get("title"):
+                # Truncate to 60 chars for title
+                updates["title"] = first_message[:60] + ("…" if len(first_message) > 60 else "")
+            client.table("conversations").update(updates).eq("id", conv_id).execute()
+    except Exception:
+        pass
+
+
+# ============================================================
+# Conversation management endpoints
+# ============================================================
+
+@app.post("/conversations")
+async def create_conversation(
+    session: SessionContext = Depends(get_session),
+):
+    """Create a new conversation record. Returns the conversation id."""
+    try:
+        client = get_client()
+        conv_id = str(uuid.uuid4())
+        client.table("conversations").insert({
+            "id": conv_id,
+            "session_id": session.session_id,
+            "role": session.role.value,
+            "account_id": session.account_id,
+            "title": None,
+        }).execute()
+        return {"id": conv_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/conversations")
+async def list_conversations(
+    session: SessionContext = Depends(get_session),
+):
+    """List conversations for the current role + account."""
+    try:
+        client = get_client()
+        q = (
+            client.table("conversations")
+            .select("*")
+            .eq("role", session.role.value)
+            .order("updated_at", desc=True)
+            .limit(50)
+        )
+        # Scope by account_id for customer role
+        if session.role == UserRole.CUSTOMER and session.account_id:
+            q = q.eq("account_id", session.account_id)
+        result = q.execute()
+        return {"conversations": result.data}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/conversations/{conv_id}/messages")
+async def get_conversation_messages(
+    conv_id: str,
+    session: SessionContext = Depends(get_session),
+):
+    """Get all messages for a conversation, with access control."""
+    try:
+        client = get_client()
+
+        # Verify conversation belongs to a session with matching role/account
+        conv_result = client.table("conversations").select("*").eq("id", conv_id).execute()
+        if not conv_result.data:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+        conv = conv_result.data[0]
+        # Customers can only access their own account's conversations
+        if session.role == UserRole.CUSTOMER:
+            if conv.get("account_id") != session.account_id:
+                raise HTTPException(status_code=403, detail="Access denied")
+
+        messages_result = (
+            client.table("messages")
+            .select("*")
+            .eq("conv_id", conv_id)
+            .order("created_at", desc=False)
+            .execute()
+        )
+        return {
+            "conv_id": conv_id,
+            "conversation": conv,
+            "messages": messages_result.data,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/conversations/{conv_id}")
+async def delete_conversation(
+    conv_id: str,
+    session: SessionContext = Depends(get_session),
+):
+    """Delete a conversation and all its messages (CASCADE)."""
+    try:
+        client = get_client()
+
+        # Verify ownership
+        conv_result = client.table("conversations").select("*").eq("id", conv_id).execute()
+        if not conv_result.data:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+        conv = conv_result.data[0]
+        if session.role == UserRole.CUSTOMER:
+            if conv.get("account_id") != session.account_id:
+                raise HTTPException(status_code=403, detail="Access denied")
+
+        client.table("conversations").delete().eq("id", conv_id).execute()
+        return {"success": True, "deleted_conv_id": conv_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============================================================
@@ -89,7 +269,7 @@ async def confirm_action_endpoint(
     """
     if not request.confirm:
         # User rejected the action
-        rejected = reject_action(request.session_id, request.payload_hash)
+        reject_action(request.session_id, request.payload_hash)
         return ConfirmActionResponse(
             success=False,
             message="Action cancelled by user.",
