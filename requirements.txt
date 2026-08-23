@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+pydantic
+litellm
+chromadb
+supabase
+pypdf
+sentence-transformers
+pandas
+openpyxl
+httpx
+python-dotenv
+google-generativeai
