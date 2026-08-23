@@ -366,7 +366,7 @@ async def run_detection(
     session: SessionContext = Depends(get_session),
 ):
     """Trigger proactive detection job on-demand."""
-    require_ops(session, UserRole.OPS_AGENT)
+    require_ops(session, UserRole.OPS_ADMIN)
     alerts = detect_all_issues()
     return {"triggered": True, "alerts": [a.model_dump() for a in alerts], "count": len(alerts)}
 
@@ -381,13 +381,10 @@ async def get_audit_log(
     require_ops(session, UserRole.OPS_AGENT)
     try:
         client = get_client()
-        result = (
-            client.table("audit_log")
-            .select("*")
-            .order("created_at", desc=True)
-            .range(offset, offset + limit - 1)
-            .execute()
-        )
+        q = client.table("audit_log").select("*").order("created_at", desc=True)
+        if session.role == UserRole.OPS_AGENT:
+            q = q.eq("session_id", session.session_id)
+        result = q.range(offset, offset + limit - 1).execute()
         return {"entries": result.data, "count": len(result.data)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -425,7 +422,7 @@ async def get_actions(
 
 @app.get("/data/accounts")
 async def list_accounts(session: SessionContext = Depends(get_session)):
-    require_ops(session, UserRole.OPS_AGENT)
+    require_ops(session, UserRole.OPS_ADMIN)
     client = get_client()
     result = client.table("accounts").select("*").execute()
     return {"accounts": result.data}

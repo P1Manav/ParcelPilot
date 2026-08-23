@@ -35,6 +35,19 @@ This repository contains the complete implementation of the ParcelPilot AI Suppo
 
 To switch roles, log out and log in as a different user. Roles cannot be changed via the UI without re-authentication.
 
+### Role Capability Matrix
+
+| Capability | CUSTOMER | OPS AGENT | OPS ADMIN |
+|---|---|---|---|
+| Use Chat / Perform Actions via Chat | ✅ (Own account only) | ✅ (All accounts) | ✅ (All accounts) |
+| Access Admin Dashboard | ❌ | ✅ (Reduced view) | ✅ (Full view) |
+| View Flagged Issues (GET /admin/issues) | ❌ | ✅ | ✅ |
+| View Stale Docs (GET /admin/stale-docs) | ❌ | ✅ | ✅ |
+| View Audit Log (GET /admin/audit-log) | ❌ | ✅ (Own activity only) | ✅ (All activity) |
+| View Action Log (GET /admin/actions) | ❌ | ✅ | ✅ |
+| Trigger Detection Scan (POST /admin/run-detection) | ❌ | ❌ | ✅ |
+| View Cross-Account Data (GET /data/accounts) | ❌ | ❌ | ✅ |
+
 ## Setup Instructions
 
 ### 1. Environment Configuration

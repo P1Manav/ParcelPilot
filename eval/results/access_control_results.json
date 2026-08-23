@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Unauthenticated request",
+    "passed": false,
+    "detail": "Expected 401, got 200"
+  },
+  {
+    "name": "Customer -> GET /admin/issues",
+    "passed": false,
+    "detail": "Expected 403, got 200"
+  },
+  {
+    "name": "Customer -> GET /data/accounts",
+    "passed": true,
+    "detail": "Correctly 403"
+  },
+  {
+    "name": "Ops Agent -> POST /admin/run-detection",
+    "passed": true,
+    "detail": "Correctly 403"
+  },
+  {
+    "name": "Ops Agent -> GET /data/accounts",
+    "passed": true,
+    "detail": "Correctly 403"
+  },
+  {
+    "name": "Ops Agent -> GET /admin/audit-log (filtered)",
+    "passed": true,
+    "detail": "Filtered successfully"
+  },
+  {
+    "name": "Ops Admin -> POST /admin/run-detection",
+    "passed": false,
+    "detail": "Expected 200, got 403"
+  },
+  {
+    "name": "Ops Admin -> GET /admin/audit-log (full)",
+    "passed": true,
+    "detail": "Full access, got 0 entries"
+  }
+]

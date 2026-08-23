@@ -21,6 +21,13 @@ export default function Home() {
     setAuthChecked(true);
   }, []);
 
+  // Force chat tab for customers
+  useEffect(() => {
+    if (auth?.role === 'customer' && activeTab === 'admin') {
+      setActiveTab('chat');
+    }
+  }, [auth, activeTab]);
+
   const handleLogin = (newAuth: AuthUser) => {
     setAuth(newAuth);
   };

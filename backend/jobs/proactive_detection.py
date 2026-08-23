@@ -70,8 +70,8 @@ def _detect_complaint_spikes(tickets: list[dict], now: datetime) -> list[IssueAl
         prior_cutoff <= datetime.fromisoformat(t["created_at"].replace("Z", "+00:00")) < recent_cutoff
     ]
 
-    recent_by_cat = Counter(t.get("category", "unknown") for t in recent_tickets)
-    prior_by_cat = Counter(t.get("category", "unknown") for t in prior_tickets)
+    recent_by_cat = Counter(t.get("category") or "unknown" for t in recent_tickets)
+    prior_by_cat = Counter(t.get("category") or "unknown" for t in prior_tickets)
 
     for category, recent_count in recent_by_cat.items():
         prior_count = prior_by_cat.get(category, 0)

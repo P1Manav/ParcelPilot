@@ -38,13 +38,15 @@ export default function Header({ auth, onLogout, activeTab, onTabChange }: Heade
           >
             Chat
           </button>
-          <button
-            id="tab-admin"
-            className={`px-3 py-1 transition-colors ${activeTab === 'admin' ? 'bg-surface border border-border text-teal' : 'text-navy-muted'}`}
-            onClick={() => onTabChange('admin')}
-          >
-            Admin
-          </button>
+          {auth.role !== 'customer' && (
+            <button
+              id="tab-admin"
+              className={`px-3 py-1 transition-colors ${activeTab === 'admin' ? 'bg-surface border border-border text-teal' : 'text-navy-muted'}`}
+              onClick={() => onTabChange('admin')}
+            >
+              Admin
+            </button>
+          )}
         </div>
       </div>
 

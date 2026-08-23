@@ -286,7 +286,7 @@ async def run_agent(
         # Build Gemini model with tools
         gemini_tools = _build_gemini_tools()
         model = genai.GenerativeModel(
-            model_name="gemini-2.5-flash",
+            model_name="gemini-1.5-flash",
 
             tools=gemini_tools,
             system_instruction=build_system_prompt(session),

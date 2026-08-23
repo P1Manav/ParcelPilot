@@ -264,9 +264,9 @@ def _run_ticket_calc(calc: str, tickets: list[dict]) -> dict:
     elif calc == "service_credit_eligible":
         results = []
         for ticket in tickets:
-            category = ticket.get("category", "")
-            delay_hours = ticket.get("delay_hours", 0) or 0
-            carrier_fault = ticket.get("carrier_fault", False)
+            category = ticket.get("category") or ""
+            delay_hours = ticket.get("delay_hours") or 0
+            carrier_fault = ticket.get("carrier_fault") or False
             # General SOP: pickup delay >2hr due to carrier fault → credit eligible
             eligible = carrier_fault and delay_hours >= 2
             results.append({

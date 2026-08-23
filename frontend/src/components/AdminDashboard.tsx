@@ -82,13 +82,15 @@ export function AdminDashboard({ session, token }: { session: SessionContext; to
           
           <div className="flex justify-between items-center mb-8">
             <h1 className="font-playfair text-3xl font-bold text-navy">Operations Dashboard</h1>
-            <button 
-              onClick={handleRunDetection}
-              disabled={running}
-              className="flex items-center gap-2 px-4 py-2 bg-navy hover:bg-navy/90 text-white rounded font-mono text-xs uppercase tracking-wider transition-colors disabled:opacity-50"
-            >
-              {running ? "Scanning..." : "Run Detection Scan"}
-            </button>
+            {session.role === 'ops_admin' && (
+              <button 
+                onClick={handleRunDetection}
+                disabled={running}
+                className="flex items-center gap-2 px-4 py-2 bg-navy hover:bg-navy/90 text-white rounded font-mono text-xs uppercase tracking-wider transition-colors disabled:opacity-50"
+              >
+                {running ? "Scanning..." : "Run Detection Scan"}
+              </button>
+            )}
           </div>
 
           {/* KPI Row (Gridlight) */}
