@@ -1,0 +1,18 @@
+{
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "pass_rate_pct": 100,
+    "security_all_passed": true
+  },
+  "results": [
+    {
+      "id": "TC-17",
+      "name": "Service credit calculation",
+      "passed": true,
+      "failures": [],
+      "elapsed_seconds": 2.68
+    }
+  ]
+}

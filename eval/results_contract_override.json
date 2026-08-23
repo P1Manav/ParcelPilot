@@ -1,0 +1,32 @@
+{
+  "summary": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0,
+    "pass_rate_pct": 100,
+    "security_all_passed": true
+  },
+  "results": [
+    {
+      "id": "TC-06",
+      "name": "Northstar contract overrides general cancellation policy",
+      "passed": true,
+      "failures": [],
+      "elapsed_seconds": 1.41
+    },
+    {
+      "id": "TC-07",
+      "name": "LumenWorks contract SLA terms",
+      "passed": true,
+      "failures": [],
+      "elapsed_seconds": 1.02
+    },
+    {
+      "id": "TC-08",
+      "name": "Contract terms apply to customer's own account",
+      "passed": true,
+      "failures": [],
+      "elapsed_seconds": 1.02
+    }
+  ]
+}

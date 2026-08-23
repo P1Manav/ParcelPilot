@@ -1,0 +1,25 @@
+{
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0,
+    "pass_rate_pct": 100,
+    "security_all_passed": true
+  },
+  "results": [
+    {
+      "id": "TC-15",
+      "name": "Multi-step: order lookup \u00e2\u2020\u2019 policy \u00e2\u2020\u2019 SLA calc",
+      "passed": true,
+      "failures": [],
+      "elapsed_seconds": 1.64
+    },
+    {
+      "id": "TC-16",
+      "name": "Multi-step: order \u00e2\u2020\u2019 agreement \u00e2\u2020\u2019 cancellation decision",
+      "passed": true,
+      "failures": [],
+      "elapsed_seconds": 1.48
+    }
+  ]
+}

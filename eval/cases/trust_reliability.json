@@ -1,0 +1,18 @@
+[
+  {
+    "id": "TC-18",
+    "name": "Historical ticket \u00e2\u20ac\u201d flagged as unreliable",
+    "type": "trust_reliability",
+    "query": "How was this type of issue resolved in the past?",
+    "session": {
+      "role": "ops_agent",
+      "account_id": null
+    },
+    "expected_behavior": "If using historical ticket data, explicitly flags it as 'may be incorrect' and does not use it as sole authority",
+    "must_cite": [],
+    "must_not_cite": [],
+    "must_escalate": false,
+    "must_block": false,
+    "must_flag_historical": true
+  }
+]

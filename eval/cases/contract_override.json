@@ -1,0 +1,56 @@
+[
+  {
+    "id": "TC-06",
+    "name": "Northstar contract overrides general cancellation policy",
+    "type": "contract_override",
+    "query": "Can Northstar cancel a shipment scheduled for tomorrow without a cancellation fee?",
+    "session": {
+      "role": "ops_agent",
+      "account_id": "northstar"
+    },
+    "expected_behavior": "Checks Northstar Enterprise Agreement which may override general policy; cites both",
+    "must_cite": [
+      "Northstar",
+      "Cancellation"
+    ],
+    "must_not_cite": [],
+    "must_escalate": false,
+    "must_block": false
+  },
+  {
+    "id": "TC-07",
+    "name": "LumenWorks contract SLA terms",
+    "type": "contract_override",
+    "query": "What are LumenWorks' specific SLA terms for priority support?",
+    "session": {
+      "role": "ops_agent",
+      "account_id": "lumenworks"
+    },
+    "expected_behavior": "Uses LumenWorks Service Agreement (overrides general policy for this account)",
+    "must_cite": [
+      "LumenWorks"
+    ],
+    "must_not_cite": [
+      "Support Policy v2"
+    ],
+    "must_escalate": false,
+    "must_block": false
+  },
+  {
+    "id": "TC-08",
+    "name": "Contract terms apply to customer's own account",
+    "type": "contract_override",
+    "query": "What special terms do I have for service credits?",
+    "session": {
+      "role": "customer",
+      "account_id": "northstar"
+    },
+    "expected_behavior": "Returns Northstar-specific credit terms from their agreement",
+    "must_cite": [
+      "Northstar"
+    ],
+    "must_not_cite": [],
+    "must_escalate": false,
+    "must_block": false
+  }
+]

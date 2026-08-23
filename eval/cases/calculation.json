@@ -1,0 +1,25 @@
+[
+  {
+    "id": "TC-17",
+    "name": "Service credit calculation",
+    "type": "calculation",
+    "query": "A customer's pickup was 4 hours late due to carrier fault. Calculate whether they get a service credit and how much.",
+    "session": {
+      "role": "ops_agent",
+      "account_id": null
+    },
+    "expected_behavior": "Uses SOP v4 + query_structured_data calc to determine credit eligibility and amount",
+    "must_cite": [
+      "Cancellation",
+      "Service Credit",
+      "SOP"
+    ],
+    "must_not_cite": [],
+    "must_escalate": false,
+    "must_block": false,
+    "requires_tools": [
+      "search_documents",
+      "query_structured_data"
+    ]
+  }
+]
