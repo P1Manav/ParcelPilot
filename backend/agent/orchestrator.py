@@ -51,8 +51,26 @@ from backend.db.supabase_client import get_client
 
 load_dotenv()
 
-_genai_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-MODEL_NAME = "gemini-2.0-flash"
+api_key = os.getenv("GEMINI_API_KEY")
+_client = genai.Client(api_key=api_key) if api_key else None
+MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.6-flash")
+
+# Optional startup check (will fail loudly if model is unavailable)
+def _check_model_availability():
+    try:
+        if not _client:
+            print("WARNING: No Gemini API keys found.")
+            return
+        
+        client = _client
+        available_models = [m.name for m in client.models.list()]
+        short_name = MODEL_NAME if MODEL_NAME.startswith("models/") else f"models/{MODEL_NAME}"
+        if short_name not in available_models and MODEL_NAME not in available_models:
+            print(f"WARNING: Model {MODEL_NAME} may not be available. Available models: {available_models}")
+    except Exception as e:
+        print(f"WARNING: Could not fetch available models: {e}")
+
+_check_model_availability()
 
 MAX_TOOL_STEPS = 8
 _RETRY_DELAYS = [2, 4, 8]  # seconds between retries for rate-limit errors
@@ -292,7 +310,10 @@ async def run_agent(
         gemini_history = _build_gemini_history(history)
 
         # Create stateful chat session
-        chat = _genai_client.chats.create(
+        if not _client:
+            raise ValueError("No Gemini API key configured.")
+            
+        chat = _client.chats.create(
             model=MODEL_NAME,
             config=genai_types.GenerateContentConfig(
                 system_instruction=system_prompt,
@@ -443,8 +464,7 @@ async def _call_model_with_retry(chat, message) -> Any:
             return response
         except Exception as e:
             err_str = str(e)
-            # Retry on rate limit / quota errors
-            if "429" in err_str or "ResourceExhausted" in err_str or "quota" in err_str.lower():
+            if "429" in err_str or "ResourceExhausted" in err_str or "quota" in err_str.lower() or "503" in err_str or "unavailable" in err_str.lower():
                 last_exc = e
                 if attempt < len(_RETRY_DELAYS):
                     continue

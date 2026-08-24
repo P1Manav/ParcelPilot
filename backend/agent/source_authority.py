@@ -167,9 +167,17 @@ def resolve_authority(
 
     if agreement_chunks:
         top_tier_chunks = agreement_chunks
+        if AuthorityTier.CURRENT_POLICY_SOP in by_tier:
+            top_tier_chunks.extend(by_tier[AuthorityTier.CURRENT_POLICY_SOP])
     elif tiers_present:
         top_tier = tiers_present[0]
         top_tier_chunks = by_tier[top_tier]
+
+    # If deprecated policies are present, they were explicitly requested, so include them
+    if AuthorityTier.DEPRECATED_POLICY in by_tier:
+        for chunk in by_tier[AuthorityTier.DEPRECATED_POLICY]:
+            if chunk not in top_tier_chunks:
+                top_tier_chunks.append(chunk)
 
     # Detect intra-tier conflicts (multiple sources at same tier disagreeing)
     # For now: flag if >1 source at top tier from different documents

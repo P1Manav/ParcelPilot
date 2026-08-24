@@ -37,6 +37,6 @@
   {
     "name": "Ops Admin -> GET /admin/audit-log (full)",
     "passed": true,
-    "detail": "Full access, got 10 entries"
+    "detail": "Full access, got 50 entries"
   }
 ]

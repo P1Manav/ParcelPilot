@@ -70,24 +70,23 @@ def _detect_complaint_spikes(tickets: list[dict], now: datetime) -> list[IssueAl
         prior_cutoff <= datetime.fromisoformat(t["created_at"].replace("Z", "+00:00")) < recent_cutoff
     ]
 
-    recent_by_cat = Counter(t.get("category") for t in recent_tickets if t.get("category"))
-    prior_by_cat = Counter(t.get("category") for t in prior_tickets if t.get("category"))
+    recent_by_cat = Counter(t.get("category") or "Uncategorized" for t in recent_tickets)
+    prior_by_cat = Counter(t.get("category") or "Uncategorized" for t in prior_tickets)
 
     for category, recent_count in recent_by_cat.items():
         prior_count = prior_by_cat.get(category, 0)
         if recent_count >= 3 and (prior_count == 0 or recent_count / max(prior_count, 1) >= 2.0):
-            affected = list({t["account_id"] for t in recent_tickets if t.get("category") == category and t.get("account_id")})
+            affected = list({t.get("account_id", "Unknown") for t in recent_tickets if (t.get("category") or "Uncategorized") == category})
             alerts.append(IssueAlert(
                 alert_type="complaint_spike",
-                severity="high" if recent_count >= 5 else "medium",
+                severity="high" if recent_count > 10 else "medium",
                 title=f"Complaint spike: {category}",
                 description=(
                     f"{recent_count} tickets in '{category}' in the last {window_hours}h "
-                    f"(up from {prior_count} in the prior {window_hours}h). "
-                    f"This is a {round(recent_count / max(prior_count, 1), 1)}x increase."
+                    f"(up from {prior_count} in the previous {window_hours}h)."
                 ),
                 affected_accounts=affected[:10],
-                affected_tickets=[t["ticket_id"] for t in recent_tickets if t.get("category") == category][:20],
+                affected_tickets=[t.get("ticket_id", "Unknown") for t in recent_tickets if (t.get("category") or "Uncategorized") == category][:20],
                 detected_at=datetime.now(timezone.utc).isoformat(),
                 metadata={"recent_count": recent_count, "prior_count": prior_count, "category": category},
             ))

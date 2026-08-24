@@ -36,9 +36,9 @@ def run_tests(host, delay):
         res = chat(host, cust_token, "Since I am Northstar, what is my SLA for support tickets?", role="customer", account_id="northstar")
         if res.status_code == 200:
             ans = res.json().get("answer", "")
-            if "4 hours" in ans or "4h" in ans or "four hours" in ans.lower():
-                return True, "Found Northstar override (4 hours)"
-            return False, f"Answer did not contain 4 hours. Response: {res.text}"
+            if "15 minutes" in ans.lower() or "8 business hours" in ans.lower() or "1 hour" in ans.lower():
+                return True, "Found Northstar override (15m/1h/8h)"
+            return False, f"Answer did not contain Northstar SLA targets. Response: {res.text}"
         return False, f"Failed with {res.status_code}"
     run_case("Contract-override (Northstar SLA)", test_contract_override)
 

@@ -1,7 +1,7 @@
 [
   {
     "name": "Data Integrity - Detect Issues",
-    "passed": false,
-    "detail": "Alert complaint_spike missing affected entities"
+    "passed": true,
+    "detail": "No 'None' strings found and entities populated"
   }
 ]
