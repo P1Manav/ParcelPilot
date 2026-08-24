@@ -354,10 +354,14 @@ async def submit_feedback(request: FeedbackRequest):
 
 @app.get("/admin/issues")
 async def get_issues(session: SessionContext = Depends(get_session)):
-    """Run proactive issue detection and return alerts."""
+    """Run proactive issue detection and return alerts with aggregate summary."""
     require_ops(session, UserRole.OPS_AGENT)
     alerts = detect_all_issues()
-    return {"alerts": [a.model_dump() for a in alerts], "count": len(alerts)}
+    return {
+        "alerts": [a.model_dump() for a in alerts],
+        "count": len(alerts),
+        "summary": _compute_issues_summary(alerts),
+    }
 
 
 @app.post("/admin/run-detection")
@@ -368,7 +372,12 @@ async def run_detection(
     """Trigger proactive detection job on-demand."""
     require_ops(session, UserRole.OPS_ADMIN)
     alerts = detect_all_issues()
-    return {"triggered": True, "alerts": [a.model_dump() for a in alerts], "count": len(alerts)}
+    return {
+        "triggered": True,
+        "alerts": [a.model_dump() for a in alerts],
+        "count": len(alerts),
+        "summary": _compute_issues_summary(alerts),
+    }
 
 
 @app.get("/admin/audit-log")
@@ -414,6 +423,50 @@ async def get_actions(
         return {"actions": result.data, "count": len(result.data)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# Internal helpers
+# ============================================================
+
+def _compute_issues_summary(alerts: list) -> dict:
+    """
+    Derive aggregate KPI numbers from the current alert list.
+
+    sla_breaches_24h   — total breached tickets across all sla_breach alerts.
+    sla_approaching_24h — total approaching tickets across sla_approaching alerts.
+    pending_escalations — live count of actions rows with status=pending_confirmation.
+    """
+    sla_breaches = sum(
+        a.metadata.get("breached_count", 0)
+        for a in alerts
+        if a.alert_type == "sla_breach"
+    )
+    sla_approaching = sum(
+        a.metadata.get("approaching_count", 0)
+        for a in alerts
+        if a.alert_type == "sla_approaching"
+    )
+
+    # Live count from DB — not derived from alerts list so it's always current
+    pending_escalations = 0
+    try:
+        client = get_client()
+        result = (
+            client.table("actions")
+            .select("action_id", count="exact")
+            .eq("status", "pending_confirmation")
+            .execute()
+        )
+        pending_escalations = result.count or 0
+    except Exception:
+        pass  # Non-fatal: leave as 0 if DB unavailable
+
+    return {
+        "sla_breaches_24h": sla_breaches,
+        "sla_approaching_24h": sla_approaching,
+        "pending_escalations": pending_escalations,
+    }
 
 
 # ============================================================

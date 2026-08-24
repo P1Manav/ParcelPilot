@@ -66,6 +66,18 @@ export interface ConversationMessage {
   created_at: string;
 }
 
+export interface AdminIssuesSummary {
+  sla_breaches_24h: number;
+  sla_approaching_24h: number;
+  pending_escalations: number;
+}
+
+export interface AdminIssuesResponse {
+  alerts: any[];
+  count: number;
+  summary: AdminIssuesSummary;
+}
+
 // ─────────────────────────────────────────────
 // Auth helpers
 // ─────────────────────────────────────────────
@@ -190,14 +202,14 @@ export const api = {
   },
 
   // Admin
-  async getAdminIssues(token: string) {
+  async getAdminIssues(token: string): Promise<AdminIssuesResponse> {
     const res = await axios.get(`${API_BASE_URL}/admin/issues`, {
       headers: authHeaders(token),
     });
     return res.data;
   },
 
-  async runDetection(token: string) {
+  async runDetection(token: string): Promise<AdminIssuesResponse> {
     const res = await axios.post(`${API_BASE_URL}/admin/run-detection`, {}, {
       headers: authHeaders(token),
     });

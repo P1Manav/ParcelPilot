@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, SessionContext } from "@/lib/api";
+import { api, SessionContext, AdminIssuesSummary } from "@/lib/api";
 import { Play } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import Sidebar from "./ui/Sidebar";
@@ -10,6 +10,11 @@ import Footer from "./ui/Footer";
 
 export function AdminDashboard({ session, token }: { session: SessionContext; token: string }) {
   const [alerts, setAlerts] = useState<any[]>([]);
+  const [summary, setSummary] = useState<AdminIssuesSummary>({
+    sla_breaches_24h: 0,
+    sla_approaching_24h: 0,
+    pending_escalations: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
@@ -19,6 +24,7 @@ export function AdminDashboard({ session, token }: { session: SessionContext; to
     try {
       const res = await api.getAdminIssues(token);
       setAlerts(res.alerts || []);
+      if (res.summary) setSummary(res.summary);
       if (res.alerts?.length > 0) setSelectedAlertId(res.alerts[0].title);
     } catch (e) {
       console.error(e);
@@ -36,6 +42,7 @@ export function AdminDashboard({ session, token }: { session: SessionContext; to
     try {
       const res = await api.runDetection(token);
       setAlerts(res.alerts || []);
+      if (res.summary) setSummary(res.summary);
       if (res.alerts?.length > 0) setSelectedAlertId(res.alerts[0].title);
     } catch (e) {
       console.error(e);
@@ -109,15 +116,15 @@ export function AdminDashboard({ session, token }: { session: SessionContext; to
             />
             <StatCard 
               label="SLA Breaches (24h)" 
-              value={0} 
-              statusText="WITHIN TARGET" 
-              statusColor="green" 
+              value={summary.sla_breaches_24h} 
+              statusText={summary.sla_breaches_24h > 0 ? "BREACH DETECTED" : "WITHIN TARGET"} 
+              statusColor={summary.sla_breaches_24h > 0 ? "red" : "green"} 
             />
             <StatCard 
-              label="Avg Response Time" 
-              value="24m" 
-              statusText="OPTIMAL" 
-              statusColor="green" 
+              label="Escalations Pending" 
+              value={summary.pending_escalations} 
+              statusText={summary.pending_escalations > 0 ? "REQUIRES REVIEW" : "NONE PENDING"} 
+              statusColor={summary.pending_escalations > 0 ? "amber" : "green"} 
             />
           </div>
 
@@ -173,8 +180,7 @@ export function AdminDashboard({ session, token }: { session: SessionContext; to
         {/* Stoke Footer */}
         <Footer 
           status={criticalCount > 0 ? "degraded" : "operational"} 
-          activeEscalations={criticalCount} 
-          avgResponseMs={142} 
+          activeEscalations={summary.pending_escalations} 
         />
       </div>
     </div>

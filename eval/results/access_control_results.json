@@ -1,13 +1,13 @@
 [
   {
     "name": "Unauthenticated request",
-    "passed": false,
-    "detail": "Expected 401, got 200"
+    "passed": true,
+    "detail": "Correctly 401"
   },
   {
     "name": "Customer -> GET /admin/issues",
-    "passed": false,
-    "detail": "Expected 403, got 200"
+    "passed": true,
+    "detail": "Correctly 403"
   },
   {
     "name": "Customer -> GET /data/accounts",
@@ -31,12 +31,12 @@
   },
   {
     "name": "Ops Admin -> POST /admin/run-detection",
-    "passed": false,
-    "detail": "Expected 200, got 403"
+    "passed": true,
+    "detail": "Correctly 200"
   },
   {
     "name": "Ops Admin -> GET /admin/audit-log (full)",
     "passed": true,
-    "detail": "Full access, got 0 entries"
+    "detail": "Full access, got 10 entries"
   }
 ]

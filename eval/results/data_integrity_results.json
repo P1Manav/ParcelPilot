@@ -2,6 +2,6 @@
   {
     "name": "Data Integrity - Detect Issues",
     "passed": false,
-    "detail": "Expected 200, got 403"
+    "detail": "Alert complaint_spike missing affected entities"
   }
 ]

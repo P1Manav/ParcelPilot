@@ -35,7 +35,7 @@ def detect_all_issues() -> list[IssueAlert]:
             severity="high",
             title="Detection scan failed",
             description=str(e),
-            detected_at=now.isoformat(),
+            detected_at=datetime.now(timezone.utc).isoformat(),
         )]
 
     alerts.extend(_detect_complaint_spikes(all_tickets, now))
@@ -70,8 +70,8 @@ def _detect_complaint_spikes(tickets: list[dict], now: datetime) -> list[IssueAl
         prior_cutoff <= datetime.fromisoformat(t["created_at"].replace("Z", "+00:00")) < recent_cutoff
     ]
 
-    recent_by_cat = Counter(t.get("category") or "unknown" for t in recent_tickets)
-    prior_by_cat = Counter(t.get("category") or "unknown" for t in prior_tickets)
+    recent_by_cat = Counter(t.get("category") for t in recent_tickets if t.get("category"))
+    prior_by_cat = Counter(t.get("category") for t in prior_tickets if t.get("category"))
 
     for category, recent_count in recent_by_cat.items():
         prior_count = prior_by_cat.get(category, 0)
@@ -88,7 +88,7 @@ def _detect_complaint_spikes(tickets: list[dict], now: datetime) -> list[IssueAl
                 ),
                 affected_accounts=affected[:10],
                 affected_tickets=[t["ticket_id"] for t in recent_tickets if t.get("category") == category][:20],
-                detected_at=now.isoformat(),
+                detected_at=datetime.now(timezone.utc).isoformat(),
                 metadata={"recent_count": recent_count, "prior_count": prior_count, "category": category},
             ))
 
@@ -133,7 +133,7 @@ def _detect_sla_issues(tickets: list[dict], now: datetime) -> list[IssueAlert]:
             ),
             affected_accounts=breached_accounts[:10],
             affected_tickets=[t["ticket_id"] for t in breached if t.get("ticket_id")][:20],
-            detected_at=now.isoformat(),
+            detected_at=datetime.now(timezone.utc).isoformat(),
             metadata={"sla_hours": sla_hours, "breached_count": len(breached)},
         ))
 
@@ -149,7 +149,7 @@ def _detect_sla_issues(tickets: list[dict], now: datetime) -> list[IssueAlert]:
             ),
             affected_accounts=approaching_accounts[:10],
             affected_tickets=[t["ticket_id"] for t in approaching if t.get("ticket_id")][:20],
-            detected_at=now.isoformat(),
+            detected_at=datetime.now(timezone.utc).isoformat(),
             metadata={"sla_hours": sla_hours, "approaching_count": len(approaching)},
         ))
 
@@ -186,7 +186,7 @@ def _detect_repeated_product_issues(tickets: list[dict], now: datetime) -> list[
                     ),
                     affected_accounts=affected_accounts[:10],
                     affected_tickets=[t["ticket_id"] for t in issue_tickets if t.get("ticket_id")][:20],
-                    detected_at=now.isoformat(),
+                    detected_at=datetime.now(timezone.utc).isoformat(),
                     metadata={"keyword": keyword, "ticket_count": len(issue_tickets)},
                 ))
 
@@ -218,7 +218,7 @@ def _detect_cross_customer_patterns(tickets: list[dict], now: datetime) -> list[
             ),
             affected_accounts=list(accounts_with_recent)[:10],
             affected_tickets=[t["ticket_id"] for t in recent if t.get("ticket_id")][:20],
-            detected_at=now.isoformat(),
+            detected_at=datetime.now(timezone.utc).isoformat(),
             metadata={"accounts_count": len(accounts_with_recent), "window_hours": window_hours},
         ))
 
@@ -250,7 +250,7 @@ def _detect_order_anomalies(orders: list[dict], now: datetime) -> list[IssueAler
                 ),
                 affected_accounts=[],
                 affected_tickets=[],
-                detected_at=now.isoformat(),
+                detected_at=datetime.now(timezone.utc).isoformat(),
                 metadata={"delay_rate": round(delay_rate, 3), "delayed_count": len(delayed)},
             ))
 

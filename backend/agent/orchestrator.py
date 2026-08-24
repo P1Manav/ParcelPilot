@@ -1,7 +1,7 @@
 """
 Agent Orchestrator — ParcelPilot AI Support System
 
-Single orchestrating agent using Gemini 1.5 Flash with function calling.
+Single orchestrating agent using Gemini 2.0 Flash with function calling.
 Implements:
   - Multi-step tool-calling loop (genuine Gemini function calling)
   - Retry-with-backoff for 429 / ResourceExhausted errors
@@ -25,8 +25,8 @@ import asyncio
 from functools import lru_cache
 from typing import Any, Optional
 
-import google.generativeai as genai
-from google.api_core.exceptions import ResourceExhausted, TooManyRequests
+import google.genai as genai
+from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 from backend.agent.source_authority import (
@@ -51,7 +51,8 @@ from backend.db.supabase_client import get_client
 
 load_dotenv()
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"), transport="rest")
+_genai_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+MODEL_NAME = "gemini-2.0-flash"
 
 MAX_TOOL_STEPS = 8
 _RETRY_DELAYS = [2, 4, 8]  # seconds between retries for rate-limit errors
@@ -283,20 +284,23 @@ async def run_agent(
     pending_action: Optional[PendingAction] = None
 
     try:
-        # Build Gemini model with tools
+        # Build tools for the new SDK
         gemini_tools = _build_gemini_tools()
-        model = genai.GenerativeModel(
-            model_name="gemini-1.5-flash",
+        system_prompt = build_system_prompt(session)
 
-            tools=gemini_tools,
-            system_instruction=build_system_prompt(session),
-        )
-
-        # Convert conversation history to Gemini Content format
+        # Convert conversation history to new SDK Content format
         gemini_history = _build_gemini_history(history)
 
-        # Start chat session with prior history
-        chat = model.start_chat(history=gemini_history)
+        # Create stateful chat session
+        chat = _genai_client.chats.create(
+            model=MODEL_NAME,
+            config=genai_types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                tools=gemini_tools,
+                temperature=0.2,
+            ),
+            history=gemini_history,
+        )
 
         current_message = message
         final_text = ""
@@ -308,81 +312,81 @@ async def run_agent(
             # Call the model with retry-backoff for rate limits
             response = await _call_model_with_retry(chat, current_message)
 
-            # Check if the model wants to call a function
-            if response.candidates and response.candidates[0].content.parts:
-                parts = response.candidates[0].content.parts
-                function_call_parts = [p for p in parts if hasattr(p, "function_call") and p.function_call.name]
-                text_parts = [p for p in parts if hasattr(p, "text") and p.text]
+            # Inspect response parts
+            if not response.candidates:
+                final_text = "I was unable to generate a response. Please try again."
+                break
 
-                if function_call_parts:
-                    # Execute all function calls in this response
-                    function_responses = []
-                    for part in function_call_parts:
-                        fc = part.function_call
-                        tool_name = fc.name
-                        # Convert MapComposite args to plain dict
-                        args = dict(fc.args) if fc.args else {}
-                        # Recursively convert nested MapComposite objects
-                        args = _normalize_args(args)
+            parts = response.candidates[0].content.parts if response.candidates[0].content else []
+            function_call_parts = [p for p in parts if p.function_call is not None]
+            text_parts = [p for p in parts if p.text]
 
-                        # Execute tool (access-control guard is inside _execute_tool)
-                        tool_output = await _execute_tool(tool_name, args, session)
+            if function_call_parts:
+                # Execute all function calls in this response
+                function_responses = []
+                for part in function_call_parts:
+                    fc = part.function_call
+                    tool_name = fc.name
+                    args = dict(fc.args) if fc.args else {}
+                    args = _normalize_args(args)
 
-                        # Collect citations and conflicts from search_documents results
-                        if isinstance(tool_output, dict):
-                            citations = tool_output.get("citations", [])
-                            for c in citations:
-                                if c not in all_citations:
-                                    all_citations.append(c)
-                            chunks = _reconstruct_chunks(tool_output.get("chunks", []))
-                            _, conflicts, _ = resolve_authority(chunks, session.account_id)
-                            for conflict in conflicts:
-                                if conflict not in all_conflicts:
-                                    all_conflicts.append(conflict)
+                    # Execute tool (access-control guard is inside _execute_tool)
+                    tool_output = await _execute_tool(tool_name, args, session)
 
-                        # If this was a perform_action call, capture the PendingAction
-                        if tool_name == "perform_action" and isinstance(tool_output, dict):
-                            if tool_output.get("staged"):
-                                try:
-                                    pending_action = PendingAction(
-                                        action_type=ActionType(tool_output["action_type"]),
-                                        payload=tool_output["payload"],
-                                        payload_hash=tool_output["payload_hash"],
-                                        description=tool_output["description"],
-                                    )
-                                except Exception:
-                                    pass
+                    # Collect citations and conflicts from search_documents results
+                    if isinstance(tool_output, dict):
+                        citations = tool_output.get("citations", [])
+                        for c in citations:
+                            if c not in all_citations:
+                                all_citations.append(c)
+                        chunks = _reconstruct_chunks(tool_output.get("chunks", []))
+                        _, conflicts, _ = resolve_authority(chunks, session.account_id)
+                        for conflict in conflicts:
+                            if conflict not in all_conflicts:
+                                all_conflicts.append(conflict)
 
-                        # Record the tool call for the audit trail
-                        tool_call_records.append(ToolCallRecord(
-                            tool_name=tool_name,
-                            inputs=args,
-                            outputs=tool_output,
-                            citations=tool_output.get("citations", []) if isinstance(tool_output, dict) else [],
-                        ))
-                        _log_tool_call(session, message_id, tool_name, args, tool_output)
-
-                        # Build the function response part for the next model turn
-                        function_responses.append(
-                            genai.protos.Part(
-                                function_response=genai.protos.FunctionResponse(
-                                    name=tool_name,
-                                    response={"result": tool_output if isinstance(tool_output, dict) else {"value": str(tool_output)}},
+                    # If this was a perform_action call, capture the PendingAction
+                    if tool_name == "perform_action" and isinstance(tool_output, dict):
+                        if tool_output.get("staged"):
+                            try:
+                                pending_action = PendingAction(
+                                    action_type=ActionType(tool_output["action_type"]),
+                                    payload=tool_output["payload"],
+                                    payload_hash=tool_output["payload_hash"],
+                                    description=tool_output["description"],
                                 )
+                            except Exception:
+                                pass
+
+                    # Record the tool call for the audit trail
+                    tool_call_records.append(ToolCallRecord(
+                        tool_name=tool_name,
+                        inputs=args,
+                        outputs=tool_output,
+                        citations=tool_output.get("citations", []) if isinstance(tool_output, dict) else [],
+                    ))
+                    _log_tool_call(session, message_id, tool_name, args, tool_output)
+
+                    # Build the function response part for the next model turn
+                    function_responses.append(
+                        genai_types.Part(
+                            function_response=genai_types.FunctionResponse(
+                                name=tool_name,
+                                response={"result": tool_output if isinstance(tool_output, dict) else {"value": str(tool_output)}},
                             )
                         )
+                    )
 
-                    # Send all function results back to the model
-                    current_message = function_responses
-                    continue  # Loop to get the model's next response
+                # Send all function results back to the model
+                current_message = function_responses
+                continue  # Loop to get the model's next response
 
-                elif text_parts:
-                    # Model returned a final text answer
-                    final_text = "\n".join(p.text for p in text_parts)
-                    break
+            elif text_parts:
+                # Model returned a final text answer
+                final_text = "\n".join(p.text for p in text_parts)
+                break
 
             else:
-                # No candidates or empty response — break
                 final_text = "I was unable to generate a response. Please try again."
                 break
 
@@ -407,8 +411,10 @@ async def run_agent(
             message_id=message_id,
         )
 
-        # Cache the result
-        _set_cached(cache_key, result)
+        # Cache the result — but NEVER cache error responses
+        is_error = result.answer.startswith("I encountered an error")
+        if not is_error:
+            _set_cached(cache_key, result)
         return result
 
     except Exception as e:
@@ -429,20 +435,20 @@ async def _call_model_with_retry(chat, message) -> Any:
         if delay > 0:
             await asyncio.sleep(delay)
         try:
-            # Use synchronous call in executor to bypass Windows grpc.aio DNS resolution bugs.
-            # Disable built-in retries so 429s bubble up immediately for our own backoff logic.
             loop = asyncio.get_event_loop()
             response = await loop.run_in_executor(
-                None, 
-                lambda: chat.send_message(message, request_options={"retry": None, "timeout": 30})
+                None,
+                lambda: chat.send_message(message)
             )
             return response
-        except (ResourceExhausted, TooManyRequests) as e:
-            last_exc = e
-            if attempt < len(_RETRY_DELAYS):
-                continue
-            raise
         except Exception as e:
+            err_str = str(e)
+            # Retry on rate limit / quota errors
+            if "429" in err_str or "ResourceExhausted" in err_str or "quota" in err_str.lower():
+                last_exc = e
+                if attempt < len(_RETRY_DELAYS):
+                    continue
+                raise
             raise e
     raise last_exc
 
@@ -497,16 +503,39 @@ async def _execute_tool(
 # ============================================================
 
 def _build_gemini_tools():
-    """Convert tool definitions to Gemini Tool format."""
-    from google.generativeai.types import Tool, FunctionDeclaration
+    """Convert tool definitions to google.genai Tool format."""
     declarations = []
     for t in TOOL_DEFINITIONS:
-        declarations.append(FunctionDeclaration(
+        declarations.append(genai_types.FunctionDeclaration(
             name=t["name"],
             description=t["description"],
-            parameters=t["parameters"],
+            parameters=genai_types.Schema(
+                type=genai_types.Type.OBJECT,
+                properties={
+                    k: _schema_prop_to_genai(v)
+                    for k, v in t["parameters"].get("properties", {}).items()
+                },
+                required=t["parameters"].get("required", []),
+            ),
         ))
-    return [Tool(function_declarations=declarations)]
+    return [genai_types.Tool(function_declarations=declarations)]
+
+
+def _schema_prop_to_genai(prop: dict) -> genai_types.Schema:
+    """Convert a JSON Schema property dict to a genai Schema object."""
+    type_map = {
+        "string": genai_types.Type.STRING,
+        "boolean": genai_types.Type.BOOLEAN,
+        "integer": genai_types.Type.INTEGER,
+        "number": genai_types.Type.NUMBER,
+        "object": genai_types.Type.OBJECT,
+        "array": genai_types.Type.ARRAY,
+    }
+    gtype = type_map.get(prop.get("type", "string"), genai_types.Type.STRING)
+    kwargs: dict = {"type": gtype, "description": prop.get("description", "")}
+    if "enum" in prop:
+        kwargs["enum"] = prop["enum"]
+    return genai_types.Schema(**kwargs)
 
 
 # ============================================================
@@ -515,7 +544,7 @@ def _build_gemini_tools():
 
 def _build_gemini_history(history: list[dict]) -> list:
     """
-    Convert the frontend's [{role, content}] history to Gemini Content objects.
+    Convert the frontend's [{role, content}] history to google.genai Content objects.
     Only includes user/model turns (not tool results, which are handled inline).
     """
     gemini_history = []
@@ -523,9 +552,9 @@ def _build_gemini_history(history: list[dict]) -> list:
         role = turn.get("role", "")
         content = turn.get("content", "")
         if role == "user":
-            gemini_history.append({"role": "user", "parts": [content]})
+            gemini_history.append(genai_types.Content(role="user", parts=[genai_types.Part(text=content)]))
         elif role == "assistant":
-            gemini_history.append({"role": "model", "parts": [content]})
+            gemini_history.append(genai_types.Content(role="model", parts=[genai_types.Part(text=content)]))
     return gemini_history
 
 

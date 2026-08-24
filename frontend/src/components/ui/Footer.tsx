@@ -3,10 +3,9 @@ import React from 'react';
 interface FooterProps {
   status: 'operational' | 'degraded' | 'down';
   activeEscalations: number;
-  avgResponseMs: number;
 }
 
-export default function Footer({ status, activeEscalations, avgResponseMs }: FooterProps) {
+export default function Footer({ status, activeEscalations }: FooterProps) {
   const statusColor = status === 'operational' ? 'status-green' : status === 'degraded' ? 'status-amber' : 'status-red';
   const statusText = status === 'operational' ? 'All systems operational' : status === 'degraded' ? 'Degraded performance' : 'System outage';
 
@@ -18,8 +17,6 @@ export default function Footer({ status, activeEscalations, avgResponseMs }: Foo
       </div>
       <div className="flex items-center gap-4 text-navy-muted">
         <span>{activeEscalations} ACTIVE ESCALATIONS</span>
-        <span>·</span>
-        <span>AVG RESPONSE {avgResponseMs}ms</span>
       </div>
     </footer>
   );
