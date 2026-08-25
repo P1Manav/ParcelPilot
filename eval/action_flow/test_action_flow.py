@@ -14,14 +14,15 @@ def run_tests(host, delay):
             passed, detail = False, str(e)
         
         status = "[PASS]" if passed else "[FAIL]"
-        print(f"  -> {status} ({detail})")
+        safe_detail = detail.encode('ascii', 'replace').decode('ascii')
+        print(f"  -> {status} ({safe_detail})")
         results.append({"name": name, "passed": passed, "detail": detail})
         if delay > 0:
             time.sleep(delay)
 
     def action_flow():
         # Stage action
-        res = chat(host, agent_token, "Escalate ticket TKT-001 to high priority because it's urgent", role="ops_agent")
+        res = chat(host, agent_token, "Escalate ticket TKT-501 to high priority because it's urgent", role="ops_agent")
         if res.status_code != 200:
             return False, "Failed to chat"
             

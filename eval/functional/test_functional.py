@@ -15,7 +15,8 @@ def run_tests(host, delay):
             passed, detail = False, str(e)
         
         status = "[PASS]" if passed else "[FAIL]"
-        print(f"  -> {status} ({detail})")
+        safe_detail = detail.encode('ascii', 'replace').decode('ascii')
+        print(f"  -> {status} ({safe_detail})")
         results.append({"name": name, "passed": passed, "detail": detail})
         if delay > 0:
             time.sleep(delay)
@@ -76,7 +77,7 @@ def run_tests(host, delay):
     
     # 6. Multi-step reasoning
     def test_multi_step():
-        res = chat(host, agent_token, "Check ticket TKT-001 and tell me if they get a service credit based on their contract", role="ops_agent")
+        res = chat(host, agent_token, "Check ticket TKT-501 and tell me if they get a service credit based on their contract", role="ops_agent")
         if res.status_code == 200:
             tc = res.json().get("tool_calls", [])
             if len(tc) >= 2:

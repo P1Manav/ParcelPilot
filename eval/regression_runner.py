@@ -9,6 +9,7 @@ CATEGORIES = [
     "access_control",
     "action_flow",
     "data_integrity",
+    "security",
 ]
 
 def main():

@@ -4,11 +4,11 @@
 An enterprise-grade B2B customer support and operations AI system built for ParcelPilot.
 
 ## Overview
-This repository contains the complete implementation of the ParcelPilot AI Support System, designed to handle both customer-facing queries and internal operations workflows. The system is built around a genuine ReAct (Reasoning and Acting) agent architecture using Gemini 1.5 Flash function calling, strict data access controls, and explicit source reliability management.
+This repository contains the complete implementation of the ParcelPilot AI Support System, designed to handle both customer-facing queries and internal operations workflows. The system is built around a genuine ReAct (Reasoning and Acting) agent architecture using Llama 3.3 70B (via Groq) function calling, strict data access controls, and explicit source reliability management. A Llama Prompt Guard 2 (22M classifier) pre-screens all incoming messages for prompt injection before they reach the reasoning model.
 
 ## Key Features
 1. **Multi-Persona Chat Interface**: Gated mock login for 5 demo users across 3 roles, with strict data isolation.
-2. **Genuine Agentic Reasoning**: Multi-step Gemini function-calling loop — no keyword matching, no hardcoded answers.
+2. **Genuine Agentic Reasoning**: Multi-step Llama 3.3 70B function-calling loop (via Groq) — no keyword matching, no hardcoded answers.
 3. **Chat Persistence**: Conversations stored in Supabase, with New Chat / Delete, and page-reload restoration.
 4. **Proactive Issue Detection**: Background jobs that scan for SLA breaches and cross-customer impact, surfaced in an Admin Operations Dashboard.
 5. **Explicit Trust Management**: Deprecated documents, policy conflicts (general vs. customer-specific contracts), and historical data are all surfaced and flagged explicitly.
@@ -16,7 +16,7 @@ This repository contains the complete implementation of the ParcelPilot AI Suppo
 7. **Tool-Call Transparency**: The frontend exposes the AI's internal reasoning timeline and tool inputs/outputs, alongside document citations for every answer.
 
 ## Tech Stack
-- **Backend**: Python, FastAPI, google-generativeai (Gemini 1.5 Flash)
+- **Backend**: Python, FastAPI, groq (Llama 3.3 70B via Groq API + Llama Prompt Guard 2 input screening)
 - **Data Layer**: ChromaDB (Vector Search for unstructured PDFs), Supabase (PostgreSQL for structured data)
 - **Frontend**: Next.js 15, React, Tailwind CSS, Lucide Icons
 - **Auth**: Gated mock login with bcrypt-hashed passwords + JWT sessions
@@ -55,7 +55,7 @@ Copy the example environment file and fill in your keys:
 ```bash
 cp .env.example .env
 ```
-Ensure you have access to a Supabase project and provide the `SUPABASE_URL` and `SUPABASE_KEY`. Configure your `GEMINI_API_KEY`.
+Ensure you have access to a Supabase project and provide the `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Configure your `GROQ_API_KEY` (get one free at [console.groq.com](https://console.groq.com)).
 
 For the JWT secret, set `JWT_SECRET` to any strong random string. The default dev value is set in `.env.example`.
 
@@ -98,24 +98,24 @@ npm run dev
 Runs the Next.js app on `http://localhost:3000`.
 
 ## Evaluation Suite
-We have built a comprehensive 18-case regression suite that tests SLA calculations, contract overrides, cross-account access blocking, and escalation triggers.
+We have built a comprehensive regression suite covering 5 categories: functional reasoning, access control, action flow, data integrity, and prompt injection security.
 
-> **Note**: Run the eval suite with `DISABLE_AUTH=true` in `.env` so it doesn't require a login token. Use `--delay 3` on a free-tier API key to stay under quota.
+> **Note**: Run the eval suite with `DISABLE_AUTH=true` in `.env` so it doesn't require a login token. Groq's free tier allows 30 RPM, so `--delay 2` is sufficient.
 
 ```bash
 # Set DISABLE_AUTH=true in .env first
 
-# Full 18-case sequential run with 3s delay between cases
-python -m eval.run_all_evals --host http://localhost:8000 --delay 3
+# Full suite run across all 5 categories
+python -m eval.regression_runner --host http://localhost:8000 --delay 2
 
-# Run a single category (e.g., access_control)
-python -m eval.regression_tests --type access_control
+# Run a single category (e.g., security)
+python -m eval.regression_runner --type security
 
 # List available categories
-python -m eval.regression_tests --list-types
+python -m eval.regression_runner --list-types
 ```
 
-The eval suite tests the real agentic path. Results will be honest — the system no longer recognizes its own test questions.
+The eval suite tests the real agentic path — including Prompt Guard screening for the security category. Results are honest; the system has no knowledge of its own test questions.
 
 ## Deployment
 
@@ -123,7 +123,8 @@ The eval suite tests the real agentic path. Results will be honest — the syste
 The backend includes a `Dockerfile` that will automatically install all dependencies and run Uvicorn.
 1. Deploy the repository to your preferred platform using the Dockerfile.
 2. Set the following required environment variables on the deployed service:
-   - `GEMINI_API_KEY`
+   - `GROQ_API_KEY` — from [console.groq.com](https://console.groq.com)
+   - `GROQ_MODEL=llama-3.3-70b-versatile` (optional override)
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `CORS_ORIGINS=<frontend hosted URL>`

@@ -9,8 +9,9 @@ I chose to implement solutions for **both** additional client problems because t
 2. **Problem 2: Trust and Reliability**
    In B2B, a confident hallucination is catastrophic. We addressed this deeply in the architecture:
    - **Confidence Badges**: The UI explicitly flags answers as `[CONFIRMED]` (found in high-tier docs), `[INFERRED]` (synthesized or calculated), or `[ESCALATING]`.
-   - **Conflict Surface**: If the LLM retrieves contradictory policies (e.g., v2 vs v3), it does not guess; it halts and displays a "Source Conflict Detected" warning.
+   - **Conflict Surface**: If the model retrieves contradictory policies (e.g., v2 vs v3), it does not guess; it halts and displays a "Source Conflict Detected" warning.
    - **Historical Ticket Quarantine**: The orchestrator is heavily penalised via prompt constraints and pre-processing if it attempts to assert historical ticket resolutions as ground truth.
+   - **Prompt Injection Defense**: All incoming messages are pre-screened by Llama Prompt Guard 2 (a 22M-parameter classifier) before reaching the reasoning model. Injection attempts return a `blocked` status and are logged in the audit trail. The guard fails open to prevent service disruption.
 
 ## What I Left Out Intentionally
 - **Complex Multi-Agent Frameworks (e.g. CrewAI, AutoGen)**: B2B support queries generally require *deep, constrained data access* rather than *complex multi-persona debates*. A robust single orchestrator with excellent tools is much faster, more deterministic, and easier to debug.
