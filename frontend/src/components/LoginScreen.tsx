@@ -46,20 +46,21 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-cream flex flex-col items-center justify-center p-6">
-      {/* Logo */}
-      <div className="mb-8 flex flex-col items-center gap-3">
-        <div className="w-12 h-12 rounded-full bg-navy text-white flex items-center justify-center shadow-md">
-          <Bot size={24} />
+    <div className="min-h-screen bg-cream py-12 px-6 overflow-y-auto flex flex-col items-center">
+      <div className="my-auto w-full max-w-sm flex flex-col items-center">
+        {/* Logo */}
+        <div className="mb-8 flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-full bg-navy text-white flex items-center justify-center shadow-md">
+            <Bot size={24} />
+          </div>
+          <div className="text-center">
+            <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-navy-muted mb-1">ParcelPilot</div>
+            <h1 className="font-playfair text-2xl font-bold text-navy">AI Support Console</h1>
+          </div>
         </div>
-        <div className="text-center">
-          <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-navy-muted mb-1">ParcelPilot</div>
-          <h1 className="font-playfair text-2xl font-bold text-navy">AI Support Console</h1>
-        </div>
-      </div>
 
-      {/* Login card */}
-      <div className="admiralty-card w-full max-w-sm p-8 shadow-lg">
+        {/* Login card */}
+        <div className="admiralty-card w-full p-8 shadow-lg">
         <div className="flex items-center gap-2 mb-6">
           <Lock size={14} className="text-navy-muted" />
           <span className="font-mono text-[10px] uppercase tracking-wider text-navy-muted">Secure Login</span>
@@ -153,6 +154,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             </button>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );

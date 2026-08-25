@@ -95,11 +95,9 @@ yarn-error.log*
 # --- Eval results (generated, not source) ---
 eval/results.json
 
-# NOTE: Raw data files (PDFs + xlsx) ARE committed intentionally
-# so the evaluator can reproduce ingestion from scratch.
-# If they were sensitive, add these:
-# data/raw/*.pdf
-# data/raw/*.xlsx
+# Raw data files (PDFs + xlsx) are ignored
+data/raw/*.pdf
+data/raw/*.xlsx
 
 # --- AI Assessment Prompts & Candidate Pack ---
 AI Agent Assessment - Candidate Pack/
