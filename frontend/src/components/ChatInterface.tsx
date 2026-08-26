@@ -11,6 +11,8 @@ import {
 } from "@/lib/api";
 import { ToolCallTimeline } from "./ToolCallTimeline";
 import { ConfirmationModal } from "./ConfirmationModal";
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface DisplayMessage {
   role: 'user' | 'assistant';
@@ -286,11 +288,32 @@ export function ChatInterface({ session, auth }: ChatInterfaceProps) {
                       </div>
                     )}
 
-                    <div className={`p-4 rounded-lg text-[15px] leading-relaxed whitespace-pre-wrap font-sans
+                    <div className={`p-4 rounded-lg text-[15px] leading-relaxed font-sans
                       ${msg.role === 'user'
-                        ? 'bg-navy text-white shadow-md'
+                        ? 'bg-navy text-white shadow-md whitespace-pre-wrap'
                         : 'admiralty-card text-navy shadow-sm'}`}>
-                      {msg.content}
+                      {msg.role === 'user' ? (
+                        msg.content
+                      ) : (
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            p: ({node, ...props}) => <p className="mb-4 last:mb-0" {...props} />,
+                            strong: ({node, ...props}) => <strong className="font-bold" {...props} />,
+                            ul: ({node, ...props}) => <ul className="list-disc pl-5 mb-4 last:mb-0" {...props} />,
+                            ol: ({node, ...props}) => <ol className="list-decimal pl-5 mb-4 last:mb-0" {...props} />,
+                            li: ({node, ...props}) => <li className="mb-1" {...props} />,
+                            h1: ({node, ...props}) => <h1 className="text-lg font-bold mb-3 mt-5 first:mt-0" {...props} />,
+                            h2: ({node, ...props}) => <h2 className="text-md font-bold mb-2 mt-4 first:mt-0" {...props} />,
+                            h3: ({node, ...props}) => <h3 className="text-base font-bold mb-2 mt-3 first:mt-0" {...props} />,
+                            pre: ({node, ...props}: any) => <pre className="bg-black/10 p-3 rounded text-[13px] font-mono overflow-x-auto mb-4 last:mb-0" {...props} />,
+                            code: ({node, className, ...props}: any) => <code className={`bg-black/10 px-1.5 py-0.5 rounded text-[13px] font-mono ${className || ''}`} {...props} />,
+                            a: ({node, ...props}) => <a className="text-teal hover:underline font-semibold" {...props} />,
+                          }}
+                        >
+                          {msg.content}
+                        </ReactMarkdown>
+                      )}
                     </div>
 
                     {/* AI Tools & Action UI */}

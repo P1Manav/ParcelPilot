@@ -98,6 +98,7 @@ eval/results.json
 # Raw data files (PDFs + xlsx) are ignored
 data/raw/*.pdf
 data/raw/*.xlsx
+scripts/data/
 
 # --- AI Assessment Prompts & Candidate Pack ---
 AI Agent Assessment - Candidate Pack/

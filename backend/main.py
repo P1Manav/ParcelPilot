@@ -431,34 +431,27 @@ async def get_actions(
 
 def _compute_issues_summary(alerts: list) -> dict:
     """
-    Derive aggregate KPI numbers from the current alert list.
+    Derive aggregate KPI numbers from the current alert list and DB views.
 
-    sla_breaches_24h   — total breached tickets across all sla_breach alerts.
+    sla_breaches_24h   — live count from v_dashboard_kpis view
     sla_approaching_24h — total approaching tickets across sla_approaching alerts.
-    pending_escalations — live count of actions rows with status=pending_confirmation.
+    pending_escalations — live count from v_dashboard_kpis view
     """
-    sla_breaches = sum(
-        a.metadata.get("breached_count", 0)
-        for a in alerts
-        if a.alert_type == "sla_breach"
-    )
     sla_approaching = sum(
         a.metadata.get("approaching_count", 0)
         for a in alerts
         if a.alert_type == "sla_approaching"
     )
 
-    # Live count from DB — not derived from alerts list so it's always current
+    # Live count from DB views — structural guarantee that UI matches chatbot
     pending_escalations = 0
+    sla_breaches = 0
     try:
         client = get_client()
-        result = (
-            client.table("actions")
-            .select("action_id", count="exact")
-            .eq("status", "pending_confirmation")
-            .execute()
-        )
-        pending_escalations = result.count or 0
+        result = client.table("v_dashboard_kpis").select("*").execute()
+        if result.data:
+            pending_escalations = result.data[0].get("pending_escalations", 0)
+            sla_breaches = result.data[0].get("sla_breaches_24h", 0)
     except Exception:
         pass  # Non-fatal: leave as 0 if DB unavailable
 

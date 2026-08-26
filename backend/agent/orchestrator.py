@@ -122,7 +122,7 @@ GROQ_TOOL_DEFINITIONS = [
                 "Use this to look up specific order details, account information, ticket history, "
                 "or run calculations like SLA elapsed time, cancellation fee eligibility, "
                 "or service credit eligibility. "
-                "entity options: 'account', 'order', 'ticket', 'aggregate' (ops_admin only)"
+                "entity options: 'account', 'order', 'ticket', 'action' (for escalations), 'aggregate' (ops_admin only)"
             ),
             "parameters": {
                 "type": "object",
@@ -130,7 +130,7 @@ GROQ_TOOL_DEFINITIONS = [
                     "entity": {
                         "type": "string",
                         "description": "Data entity to query",
-                        "enum": ["account", "order", "ticket", "aggregate"],
+                        "enum": ["account", "order", "ticket", "aggregate", "action"],
                     },
                     "filters": {
                         "type": "object",
@@ -230,6 +230,7 @@ WORKFLOW:
 - For order/ticket questions: query structured data first, then search for applicable policies
 - For multi-step questions: chain tools in logical order (data lookup -> policy check -> calculation -> answer)
 - For actions: stage with perform_action, then EXPLICITLY ASK the user for confirmation before proceeding
+- To see pending escalations, query the 'action' entity with status='pending_confirmation' (action status is NOT ticket status).
 
 {build_authority_system_prompt()}
 

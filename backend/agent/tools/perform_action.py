@@ -74,6 +74,7 @@ def perform_action(
             "status": "pending_confirmation",
             "requested_by": session.user_id,
             "account_id": session.account_id,
+            "ticket_id": payload.get("ticket_id"),
         }).execute()
     except Exception:
         pass  # Supabase write failure is non-critical for staging

@@ -49,6 +49,7 @@ async def get_session(
             token = authorization[len("Bearer "):]
 
         if not token:
+            print(f"DEBUG get_session: token is missing. Authorization header: {authorization}")
             raise HTTPException(
                 status_code=401,
                 detail=(
@@ -60,6 +61,7 @@ async def get_session(
 
         claims = verify_token(token)
         if not claims:
+            print(f"DEBUG get_session: claims is None. Token: {token}")
             raise HTTPException(
                 status_code=401,
                 detail="Token invalid or expired. Please log in again.",
@@ -67,7 +69,8 @@ async def get_session(
 
         try:
             role = UserRole(claims["role"])
-        except (KeyError, ValueError):
+        except (KeyError, ValueError) as e:
+            print(f"DEBUG get_session: invalid role claim. Error: {e}, Claims: {claims}")
             raise HTTPException(status_code=401, detail="Token contains invalid role claim")
 
         account_id = claims.get("account_id") or None

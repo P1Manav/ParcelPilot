@@ -2,6 +2,17 @@ import axios from 'axios';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+axios.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('pp_auth');
+      window.location.reload();
+    }
+    return Promise.reject(error);
+  }
+);
+
 export interface SessionContext {
   role: 'customer' | 'ops_agent' | 'ops_admin';
   account_id: string | null;

@@ -46,8 +46,8 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-cream py-12 px-6 overflow-y-auto flex flex-col items-center">
-      <div className="my-auto w-full max-w-sm flex flex-col items-center">
+    <div className="h-screen w-full bg-cream py-12 px-6 overflow-y-auto flex flex-col items-center">
+      <div className="mt-4 w-full max-w-sm flex flex-col items-center">
         {/* Logo */}
         <div className="mb-8 flex flex-col items-center gap-3">
           <div className="w-12 h-12 rounded-full bg-navy text-white flex items-center justify-center shadow-md">

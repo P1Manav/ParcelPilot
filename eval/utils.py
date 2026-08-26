@@ -17,6 +17,7 @@ def api_call_with_retry(method, url, headers=None, json=None, retries=4):
                     continue
                 return res
         except Exception as e:
+            print(f"EXCEPTION in api_call_with_retry: {e}")
             continue
     return last_res
 

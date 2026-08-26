@@ -76,7 +76,7 @@ def query_structured_data(
     calc: optional calculation to run on the result
     """
     # Validate entity
-    allowed_entities = {"account", "order", "ticket", "aggregate"}
+    allowed_entities = {"account", "order", "ticket", "aggregate", "action"}
     if entity not in allowed_entities:
         return {"error": f"Unknown entity '{entity}'. Must be one of: {allowed_entities}"}
 
@@ -93,6 +93,8 @@ def query_structured_data(
             return _query_order(client, filters, session, calc)
         elif entity == "ticket":
             return _query_ticket(client, filters, session, calc)
+        elif entity == "action":
+            return _query_action(client, filters, session)
         elif entity == "aggregate":
             return _query_aggregate(client, filters, session)
     except PermissionError as e:
@@ -179,6 +181,38 @@ def _query_ticket(client, filters: dict, session: SessionContext, calc: Optional
         "count": len(data),
         "calculation": calc_result,
     }
+
+
+def _query_action(client, filters: dict, session: SessionContext) -> dict:
+    is_pending_escalation = filters.get("status") == "pending_confirmation" and filters.get("action_type", "create_escalation") == "create_escalation"
+    
+    if is_pending_escalation:
+        q = client.table("v_pending_escalations").select("*")
+    else:
+        q = client.table("actions").select("*")
+
+    if session.role == UserRole.CUSTOMER:
+        q = q.eq("account_id", session.account_id)
+    elif session.role == UserRole.OPS_AGENT:
+        q = q.eq("session_id", session.session_id)
+        if "account_id" in filters:
+            q = q.eq("account_id", filters["account_id"])
+    elif "account_id" in filters:
+        q = q.eq("account_id", filters["account_id"])
+
+    if "action_id" in filters:
+        q = q.eq("action_id", filters["action_id"])
+    if "ticket_id" in filters:
+        q = q.eq("ticket_id", filters["ticket_id"])
+        
+    if not is_pending_escalation:
+        if "status" in filters:
+            q = q.eq("status", filters["status"])
+        if "action_type" in filters:
+            q = q.eq("action_type", filters["action_type"])
+
+    result = q.execute()
+    return {"entity": "action", "data": result.data, "count": len(result.data)}
 
 
 def _query_aggregate(client, filters: dict, session: SessionContext) -> dict:
