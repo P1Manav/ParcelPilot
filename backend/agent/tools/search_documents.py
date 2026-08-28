@@ -12,6 +12,7 @@ import os
 from typing import Any, Optional
 
 import chromadb
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from dotenv import load_dotenv
 
 from backend.agent.source_authority import (
@@ -38,6 +39,7 @@ def _get_collection():
         _collection = _chroma_client.get_or_create_collection(
             name=COLLECTION_NAME,
             metadata={"hnsw:space": "cosine"},
+            embedding_function=DefaultEmbeddingFunction(),
         )
     return _collection
 

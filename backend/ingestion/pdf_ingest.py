@@ -15,7 +15,7 @@ from typing import Optional
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 import chromadb
-from sentence_transformers import SentenceTransformer
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from dotenv import load_dotenv
 
 from backend.agent.source_authority import SOURCE_METADATA
@@ -102,8 +102,8 @@ def ingest_all_pdfs(
     """
     Main ingestion function. Returns summary stats.
     """
-    print(f"Loading embedding model: {model_name}")
-    embedder = SentenceTransformer(model_name)
+    print(f"Loading embedding model: DefaultEmbeddingFunction")
+    embedder = DefaultEmbeddingFunction()
 
     print(f"Connecting to ChromaDB at: {chroma_dir}")
     client = chromadb.PersistentClient(path=chroma_dir)
@@ -116,6 +116,7 @@ def ingest_all_pdfs(
     collection = client.create_collection(
         name=COLLECTION_NAME,
         metadata={"hnsw:space": "cosine"},
+        embedding_function=embedder,
     )
 
     total_chunks = 0
@@ -145,9 +146,6 @@ def ingest_all_pdfs(
         chunks = chunk_text(text, stem)
         print(f"  Chunks: {len(chunks)}")
 
-        # Embed
-        embeddings = embedder.encode(chunks, show_progress_bar=True).tolist()
-
         # Build metadata for each chunk
         metadatas = []
         ids = []
@@ -169,7 +167,6 @@ def ingest_all_pdfs(
         collection.add(
             ids=ids,
             documents=chunks,
-            embeddings=embeddings,
             metadatas=metadatas,
         )
 
