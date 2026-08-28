@@ -52,9 +52,44 @@ app.include_router(auth_router)
 # Health check
 # ============================================================
 
+@app.on_event("startup")
+async def auto_ingest_docs():
+    import chromadb
+    from backend.ingestion.pdf_ingest import ingest_all_pdfs, CHROMA_PERSIST_DIR, COLLECTION_NAME
+    try:
+        client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
+        try:
+            collection = client.get_collection(name=COLLECTION_NAME)
+            count = collection.count()
+        except Exception:
+            count = 0
+            
+        if count == 0:
+            print("Vector store empty on boot — running ingestion (6 documents)...")
+            ingest_all_pdfs()
+        else:
+            print(f"Vector store has {count} documents on boot.")
+    except Exception as e:
+        print(f"FAILED to run auto-ingestion on boot: {e}")
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "parcelpilot-ai-support"}
+
+@app.get("/health/documents")
+async def health_documents():
+    import chromadb
+    from backend.ingestion.pdf_ingest import CHROMA_PERSIST_DIR, COLLECTION_NAME
+    try:
+        client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
+        try:
+            collection = client.get_collection(name=COLLECTION_NAME)
+            count = collection.count()
+        except Exception:
+            count = 0
+        return {"status": "ok", "document_count": count}
+    except Exception as e:
+        return {"status": "error", "document_count": 0, "detail": str(e)}
 
 
 # ============================================================

@@ -96,7 +96,7 @@ yarn-error.log*
 eval/results.json
 
 # Raw data files (PDFs + xlsx) are ignored
-data/raw/*.pdf
+# data/raw/*.pdf
 data/raw/*.xlsx
 scripts/data/
 
