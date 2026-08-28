@@ -22,6 +22,7 @@ from backend.agent.source_authority import (
     AuthorityTier,
 )
 from backend.models.schemas import SessionContext, UserRole
+import backend.ingestion.state as state
 
 load_dotenv()
 
@@ -61,6 +62,13 @@ def search_documents(
     
     Returns structured result with chunks ranked by authority tier.
     """
+    if state.ingestion_status == "running":
+        return {
+            "chunks": [],
+            "citations": [],
+            "error": "document search is temporarily unavailable while the system initializes, please try again shortly",
+        }
+
     collection = _get_collection()
 
     # Build ChromaDB where filters

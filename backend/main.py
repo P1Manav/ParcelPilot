@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import uuid
 import json
+import asyncio
 from typing import Any, Optional
 
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
@@ -56,6 +57,7 @@ app.include_router(auth_router)
 async def auto_ingest_docs():
     import chromadb
     from backend.ingestion.pdf_ingest import ingest_all_pdfs, CHROMA_PERSIST_DIR, COLLECTION_NAME
+    import backend.ingestion.state as state
     try:
         client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
         try:
@@ -65,12 +67,29 @@ async def auto_ingest_docs():
             count = 0
             
         if count == 0:
-            print("Vector store empty on boot — running ingestion (6 documents)...")
-            ingest_all_pdfs()
+            print("Vector store empty on boot — running ingestion in background...")
+            state.ingestion_status = "running"
+            asyncio.create_task(run_ingestion_background())
         else:
             print(f"Vector store has {count} documents on boot.")
+            state.ingestion_status = "ready"
     except Exception as e:
         print(f"FAILED to run auto-ingestion on boot: {e}")
+        state.ingestion_status = "failed"
+        state.ingestion_error = str(e)
+
+async def run_ingestion_background():
+    import backend.ingestion.state as state
+    from backend.ingestion.pdf_ingest import ingest_all_pdfs
+    try:
+        print("Ingestion started (background)...")
+        stats = await asyncio.to_thread(ingest_all_pdfs)
+        state.ingestion_status = "ready"
+        print(f"Ingestion complete: {stats.get('total_chunks', 0)} chunks")
+    except Exception as e:
+        state.ingestion_status = "failed"
+        state.ingestion_error = str(e)
+        print(f"Ingestion failed: {e}")
 
 @app.get("/health")
 async def health():
@@ -80,6 +99,7 @@ async def health():
 async def health_documents():
     import chromadb
     from backend.ingestion.pdf_ingest import CHROMA_PERSIST_DIR, COLLECTION_NAME
+    import backend.ingestion.state as state
     try:
         client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
         try:
@@ -87,7 +107,7 @@ async def health_documents():
             count = collection.count()
         except Exception:
             count = 0
-        return {"status": "ok", "document_count": count}
+        return {"status": state.ingestion_status, "document_count": count}
     except Exception as e:
         return {"status": "error", "document_count": 0, "detail": str(e)}
 
