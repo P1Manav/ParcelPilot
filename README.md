@@ -1,6 +1,5 @@
 # ParcelPilot AI Support System
 
-**Hosted app: https://parcel-pilot-rho.vercel.app/**
 An enterprise-grade B2B customer support and operations AI system built for ParcelPilot.
 
 ## Overview
